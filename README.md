@@ -71,8 +71,24 @@ Every incoming message starts one check. Ready flows: **Menu → Import → Exam
 * **librus-sms** – two children, schedule (Mon–Fri 7–16 every 30 min, 17–21 hourly), new grades and new notes
   as **separate SMS** (switches on `payload.tekstOceny` and `payload.tekstUwagi`), one function per phone number,
   an HTTP SMS gateway with a token header and the full result per child to MQTT,
+* **librus-kalendarz** – the same as librus-sms, but the schedule comes from two AFYA week calendars
+  (node-red-contrib-afya-week-calendar ≥ 0.3.1) with a tick: every 45 min Mon–Fri 8–16, every 2 h in the evening and at
+  the weekend – paint the hours on the week instead of writing cron; the button on a calendar checks Librus at once,
 * **librus-mqtt** – schedule (7:00–15:00 every 45 min, 15:00–21:00 hourly, no checks at night) and MQTT topics
   `afya/dane` (retained, full result), `afya/sms/json` and `afya/sms/tekst` (new grade and new note separately).
+
+**librus-sms**
+
+![librus-sms example flow](https://raw.githubusercontent.com/mchuc/node-red-contrib-afya-librus/main/docs/librus-sms.png)
+
+**librus-kalendarz** – two children with their own Librus nodes and grades pages; the parents get the SMS of both,
+each child only their own
+
+![librus-kalendarz example flow](https://raw.githubusercontent.com/mchuc/node-red-contrib-afya-librus/main/docs/librus-kalendarz.png)
+
+**librus-mqtt**
+
+![librus-mqtt example flow](https://raw.githubusercontent.com/mchuc/node-red-contrib-afya-librus/main/docs/librus-mqtt.png)
 
 The **librus-mqtt** flow is also in the Node-RED library: [Librus Synergia: new school grades & notes → MQTT / SMS](https://flows.nodered.org/flow/09832a281a27aff8fee4d1ec3690ebd8).
 
@@ -231,6 +247,9 @@ Każda wiadomość na wejściu uruchamia jedno sprawdzenie. Gotowe flow znajdzie
 **Menu → Import → Przykłady → node-red-contrib-afya-librus**:
 
 * **librus-sms**: dwoje dzieci, oceny i uwagi osobnymi SMS-ami przez bramkę HTTP (opis niżej),
+* **librus-kalendarz**: to samo co librus-sms, ale harmonogram dają dwa kalendarze AFYA (node-red-contrib-afya-week-calendar
+  ≥ 0.3.1) z tikiem: co 45 min pn–pt 8–16, co 2 h wieczorem i w weekend – godziny malujesz na tygodniu zamiast pisać crona,
+  przycisk na kalendarzu sprawdza Librusa od razu,
 * **librus-mqtt**: harmonogram i MQTT (opis niżej).
 
 Flow **librus-mqtt** jest też w bibliotece Node-RED: [Librus Synergia: new school grades & notes → MQTT / SMS](https://flows.nodered.org/flow/09832a281a27aff8fee4d1ec3690ebd8).
@@ -241,11 +260,7 @@ dla uwag (dla każdego węzeł *switch* z regułą „is not empty”). Inaczej 
 
 #### Przykład „librus-sms”: oceny i uwagi osobno
 
-```
-co 30 min pn–pt 7–16 ─┐                  ┌─► [nowa ocena?] ─► [SMS ocena] ─┐
-co 1 h 17–21 ─────────┼─► [Jaś] / [Ola] ─┼─► [nowa uwaga?] ─► [SMS uwaga] ─┼─► [Rodzic 1] [Rodzic 2] [Jaś] ─► [bramka SMS]
-test SMS (msg.test) ──┘                  └─► afya/jas/dane (retain)      ┘
-```
+![przykładowy flow librus-sms](https://raw.githubusercontent.com/mchuc/node-red-contrib-afya-librus/main/docs/librus-sms.png)
 
 * Każde dziecko ma własny węzeł Librus, a w nim własne szablony oceny i uwagi.
 * **nowa ocena?** / **nowa uwaga?** przepuszczają tylko niepusty `payload.tekstOceny` / `payload.tekstUwagi`,
@@ -255,15 +270,24 @@ test SMS (msg.test) ──┘                  └─► afya/jas/dane (retain) 
   takie, jakich wymaga Twoja bramka.
 * Do ustawienia: login i hasło w węzłach dzieci, numery i adres bramki w funkcjach, token, broker MQTT.
 
+#### Przykład „librus-kalendarz”: harmonogram z kalendarzy AFYA
+
+![przykładowy flow librus-kalendarz](https://raw.githubusercontent.com/mchuc/node-red-contrib-afya-librus/main/docs/librus-kalendarz.png)
+
+* **pn–pt 8–16 · co 45 min** i **wieczory i weekend · co 2 h** – dwa kalendarze z pakietu
+  [node-red-contrib-afya-week-calendar](https://www.npmjs.com/package/node-red-contrib-afya-week-calendar) (≥ 0.3.1)
+  z *Ustawienia → Tik*: 2. wyjście uruchamia sprawdzenie w zaznaczonych godzinach, liczone od początku okresu
+  (pon–pt 8:00, 8:45, 9:30 …; pon–pt 16:15, 18:15, 20:15; sob–ndz 8:30, 10:30 … 18:30), w nocy cisza.
+  Godziny malujesz na tygodniu, a przycisk po lewej stronie kalendarza sprawdza Librusa od razu.
+* **Jaś**, **Zosia** – każde dziecko ma własny węzeł Librus, własne szablony SMS i stronę z ocenami
+  (`afya/jas`, `afya/zosia`).
+* Rodzice – **Kasia** i **Tomek** – dostają SMS-y obojga dzieci, **Jaś** i **Zosia** – tylko swoje.
+* Reszta jak w **librus-sms**: osobne SMS-y o ocenie i o uwadze, bramka HTTP z tokenem w nagłówku,
+  cały wynik każdego dziecka do MQTT (`afya/jas/dane`, `afya/zosia/dane`).
+
 #### Przykład „librus-mqtt”: harmonogram i MQTT
 
-```
-zegar 1: co 45 min ─► [tylko 7:00–15:00] ─┐
-zegar 2: co 1 h, 15–21 ───────────────────┼─► [Librus – oceny] ─► afya/dane (retain)
-test SMS (msg.test) ──────────────────────┘          │
-                                                     ├─► [nowa ocena?] ─► [SMS ocena] ─┬─► [SMS jako JSON] ─► afya/sms/json
-                                                     └─► [nowa uwaga?] ─► [SMS uwaga] ─┴─► afya/sms/tekst
-```
+![przykładowy flow librus-mqtt](https://raw.githubusercontent.com/mchuc/node-red-contrib-afya-librus/main/docs/librus-mqtt.png)
 
 * **7:00–15:00**: sprawdzenie co 45 minut. Interwał 45 min jest ustawiony w zwykłym *inject*.
   Filtr godzin to krótka funkcja, w której godziny `OD`/`DO` zmienisz na górze kodu.
@@ -292,7 +316,7 @@ Po imporcie ustaw jeszcze login i hasło Librusa oraz adres brokera, a potem kli
 #### Strona z ocenami
 
 Każdy węzeł może pokazywać własną stronę z ocenami – osobny węzeł, ścieżka i hasło dla każdego dziecka
-(np. `/afya/jas` i `/afya/ola`):
+(np. `/afya/jas` i `/afya/zosia`):
 
 * na górze uczeń i klasa, zakładki **Okres 1 / Okres 2 / Cały rok** (otwiera się bieżący okres),
 * przedmioty alfabetycznie, **średnia ważona zaraz po nazwie przedmiotu**,

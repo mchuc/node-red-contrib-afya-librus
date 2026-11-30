@@ -1,3 +1,12 @@
+1.4.2 (2026-11-30):
+- New example librus-kalendarz: the schedule from two AFYA week calendars with a tick (every 45 min at school time,
+  every 2 h in the evening and at the weekend) instead of cron injects; built from a real two-children flow –
+  the parents get the SMS of both children, each child only their own; no real names, numbers, addresses or tokens
+- Examples: the second child is Zosia (was Ola) in librus-sms and librus-kalendarz; MQTT nodes moved so the
+  node status does not cross the wires; librus-sms help says afya/…/dane
+- README: all three example flows shown as pictures of the Node-RED editor (docs/librus-*.png) instead of
+  text diagrams
+
 1.4.1 (2026-11-28):
 - Examples and README: MQTT topics afya/… instead of librus/… (afya/jas/dane, afya/dane, afya/sms/json, afya/sms/tekst)
 - Grades page: default path afya/oceny (was librus); help, README and examples use afya/<child>,

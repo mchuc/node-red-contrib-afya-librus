@@ -1,0 +1,647 @@
+[
+  {
+    "id": "b1ca1e0da7000001",
+    "type": "comment",
+    "name": "Librus z kalendarza AFYA → SMS · dwoje dzieci · przeczytaj mnie",
+    "info": "## Librus z kalendarza AFYA → SMS: oceny i uwagi osobno · dwoje dzieci\n\nWymaga też pakietu **node-red-contrib-afya-week-calendar** (≥ 0.3.1).\n\n* **pn–pt 8–16 · co 45 min** i **wieczory i weekend · co 2 h** – dwa kalendarze AFYA z *Ustawienia → Tik*:\n  2. wyjście „puka” do Librusa w zaznaczonych godzinach, co 45 min albo co 2 h, liczone od początku okresu\n  (pon–pt 8:00, 8:45, 9:30 …; pon–pt 16:15, 18:15, 20:15; sob–ndz 8:30, 10:30 … 18:30); w nocy cisza.\n  Godziny malujesz na tygodniu, przycisk po lewej stronie kalendarza sprawdza Librusa od razu,\n* **Jaś, Zosia** – węzły Librus: każde dziecko ma własny login, szablony SMS i stronę z ocenami (`afya/jas`, `afya/zosia`),\n* **nowa ocena? / nowa uwaga?** – przepuszczają tylko niepusty `payload.tekstOceny` / `payload.tekstUwagi`,\n  więc ocena i uwaga idą osobnymi SMS-ami i tylko wtedy, gdy jest coś nowego,\n* **SMS ocena / SMS uwaga** – w `msg.payload` zostaje sam tekst,\n* **Kasia, Tomek, Jaś, Zosia** – jedna funkcja = jeden numer; rodzice (Kasia i Tomek) dostają SMS-y obojga dzieci, dziecko tylko swoje,\n* **bramka SMS** – zapytanie HTTP GET z tokenem w nagłówku `X-SMS-Token`; dopasuj adres i nagłówki do swojej bramki,\n* **afya/jas/dane, afya/zosia/dane** – cały wynik każdego dziecka do MQTT (retain), np. dla Home Assistanta.\n\n## Do ustawienia\n\n1. Login i hasło Librusa w węzłach **Jaś** i **Zosia** (oraz hasło lub token strony z ocenami).\n2. Numery w funkcjach **Kasia**, **Tomek**, **Jaś**, **Zosia** i adres bramki (`BRAMKA`).\n3. Token w węźle **bramka SMS** (nagłówek `X-SMS-Token`) – albo nagłówki, jakich wymaga Twoja bramka.\n4. Adres brokera w węzłach MQTT.\n5. Kliknij **test SMS** – przyjdzie najnowsza ocena i uwaga każdego dziecka.\n\nGodziny według strefy serwera – ustaw `TZ=Europe/Warsaw`. Pierwsze sprawdzenie po wdrożeniu tylko zapamiętuje\noceny – SMS-y przychodzą od drugiego.",
+    "x": 300,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "b1ca1e0da7000002",
+    "type": "afya-week-calendar",
+    "name": "pn–pt 8–16 · co 45 min",
+    "schedule": [
+      [
+        [
+          480,
+          960,
+          1
+        ]
+      ],
+      [
+        [
+          480,
+          960,
+          1
+        ]
+      ],
+      [
+        [
+          480,
+          960,
+          1
+        ]
+      ],
+      [
+        [
+          480,
+          960,
+          1
+        ]
+      ],
+      [
+        [
+          480,
+          960,
+          1
+        ]
+      ],
+      [],
+      []
+    ],
+    "snap": 15,
+    "states": [
+      {
+        "name": "OFF",
+        "value": "",
+        "vt": "num"
+      },
+      {
+        "name": "ON",
+        "value": "",
+        "vt": "num"
+      }
+    ],
+    "timezone": "",
+    "randomize": 0,
+    "periodMode": "always",
+    "periods": [],
+    "outputType": "bool",
+    "topic": "",
+    "sendOnStart": true,
+    "tick": true,
+    "tickEvery": 45,
+    "tickUnit": "min",
+    "outputs": 2,
+    "lang": "auto",
+    "variableName": "",
+    "scope": "global",
+    "x": 170,
+    "y": 280,
+    "wires": [
+      [],
+      [
+        "b1ca1e0da7000005",
+        "b1ca1e0da700000b"
+      ]
+    ]
+  },
+  {
+    "id": "b1ca1e0da7000003",
+    "type": "afya-week-calendar",
+    "name": "wieczory i weekend · co 2 h",
+    "schedule": [
+      [
+        [
+          975,
+          1230,
+          1
+        ]
+      ],
+      [
+        [
+          975,
+          1230,
+          1
+        ]
+      ],
+      [
+        [
+          975,
+          1230,
+          1
+        ]
+      ],
+      [
+        [
+          975,
+          1230,
+          1
+        ]
+      ],
+      [
+        [
+          975,
+          1230,
+          1
+        ]
+      ],
+      [
+        [
+          510,
+          1230,
+          1
+        ]
+      ],
+      [
+        [
+          510,
+          1230,
+          1
+        ]
+      ]
+    ],
+    "snap": 15,
+    "states": [
+      {
+        "name": "OFF",
+        "value": "",
+        "vt": "num"
+      },
+      {
+        "name": "ON",
+        "value": "",
+        "vt": "num"
+      }
+    ],
+    "timezone": "",
+    "randomize": 0,
+    "periodMode": "always",
+    "periods": [],
+    "outputType": "bool",
+    "topic": "",
+    "sendOnStart": true,
+    "tick": true,
+    "tickEvery": 2,
+    "tickUnit": "h",
+    "outputs": 2,
+    "lang": "auto",
+    "variableName": "",
+    "scope": "global",
+    "x": 170,
+    "y": 340,
+    "wires": [
+      [],
+      [
+        "b1ca1e0da7000005",
+        "b1ca1e0da700000b"
+      ]
+    ]
+  },
+  {
+    "id": "b1ca1e0da7000004",
+    "type": "inject",
+    "name": "test SMS",
+    "props": [
+      {
+        "p": "test",
+        "v": "true",
+        "vt": "bool"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "x": 140,
+    "y": 420,
+    "wires": [
+      [
+        "b1ca1e0da7000005",
+        "b1ca1e0da700000b"
+      ]
+    ]
+  },
+  {
+    "id": "b1ca1e0da7000005",
+    "type": "afya-librus",
+    "name": "Jaś",
+    "lang": "auto",
+    "oceny": true,
+    "szablon": "Jaś %ocena% [%przedmiot%] (waga: %waga%) %data%, średnia %srednia%",
+    "bezPl": true,
+    "zTablica": false,
+    "uwagi": true,
+    "szablonUwagi": "Jaś uwaga: /%rodzaj%, %kategoria% / %tresc%, od %nauczyciel%",
+    "variableName": "",
+    "scope": "global",
+    "strona": true,
+    "tytulStrony": "Jaś",
+    "sciezka": "afya/jas",
+    "x": 420,
+    "y": 160,
+    "wires": [
+      [
+        "b1ca1e0da7000006",
+        "b1ca1e0da7000008",
+        "b1ca1e0da700000a"
+      ]
+    ]
+  },
+  {
+    "id": "b1ca1e0da7000006",
+    "type": "switch",
+    "name": "nowa ocena?",
+    "property": "payload.tekstOceny",
+    "propertyType": "msg",
+    "rules": [
+      {
+        "t": "nempty"
+      }
+    ],
+    "checkall": "true",
+    "repair": false,
+    "outputs": 1,
+    "x": 660,
+    "y": 100,
+    "wires": [
+      [
+        "b1ca1e0da7000007"
+      ]
+    ]
+  },
+  {
+    "id": "b1ca1e0da7000007",
+    "type": "change",
+    "name": "SMS ocena",
+    "rules": [
+      {
+        "t": "set",
+        "p": "payload",
+        "pt": "msg",
+        "to": "payload.tekstOceny",
+        "tot": "msg"
+      }
+    ],
+    "action": "",
+    "property": "",
+    "from": "",
+    "to": "",
+    "reg": false,
+    "x": 850,
+    "y": 100,
+    "wires": [
+      [
+        "b1ca1e0da7000011",
+        "b1ca1e0da7000012",
+        "b1ca1e0da7000013"
+      ]
+    ]
+  },
+  {
+    "id": "b1ca1e0da7000008",
+    "type": "switch",
+    "name": "nowa uwaga?",
+    "property": "payload.tekstUwagi",
+    "propertyType": "msg",
+    "rules": [
+      {
+        "t": "nempty"
+      }
+    ],
+    "checkall": "true",
+    "repair": false,
+    "outputs": 1,
+    "x": 660,
+    "y": 160,
+    "wires": [
+      [
+        "b1ca1e0da7000009"
+      ]
+    ]
+  },
+  {
+    "id": "b1ca1e0da7000009",
+    "type": "change",
+    "name": "SMS uwaga",
+    "rules": [
+      {
+        "t": "set",
+        "p": "payload",
+        "pt": "msg",
+        "to": "payload.tekstUwagi",
+        "tot": "msg"
+      }
+    ],
+    "action": "",
+    "property": "",
+    "from": "",
+    "to": "",
+    "reg": false,
+    "x": 850,
+    "y": 160,
+    "wires": [
+      [
+        "b1ca1e0da7000011",
+        "b1ca1e0da7000012",
+        "b1ca1e0da7000013"
+      ]
+    ]
+  },
+  {
+    "id": "b1ca1e0da700000a",
+    "type": "mqtt out",
+    "name": "afya/jas/dane",
+    "topic": "afya/jas/dane",
+    "qos": "1",
+    "retain": "true",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "b1ca1e0da7000017",
+    "x": 780,
+    "y": 220,
+    "wires": []
+  },
+  {
+    "id": "b1ca1e0da700000b",
+    "type": "afya-librus",
+    "name": "Zosia",
+    "lang": "auto",
+    "oceny": true,
+    "szablon": "Zosia %ocena% [%przedmiot%] (waga: %waga%) %data%, średnia %srednia%",
+    "bezPl": true,
+    "zTablica": false,
+    "uwagi": true,
+    "szablonUwagi": "Zosia uwaga: /%rodzaj%, %kategoria% / %tresc%, od %nauczyciel%",
+    "variableName": "",
+    "scope": "global",
+    "strona": true,
+    "tytulStrony": "Zosia",
+    "sciezka": "afya/zosia",
+    "x": 420,
+    "y": 520,
+    "wires": [
+      [
+        "b1ca1e0da700000c",
+        "b1ca1e0da700000e",
+        "b1ca1e0da7000010"
+      ]
+    ]
+  },
+  {
+    "id": "b1ca1e0da700000c",
+    "type": "switch",
+    "name": "nowa ocena?",
+    "property": "payload.tekstOceny",
+    "propertyType": "msg",
+    "rules": [
+      {
+        "t": "nempty"
+      }
+    ],
+    "checkall": "true",
+    "repair": false,
+    "outputs": 1,
+    "x": 660,
+    "y": 460,
+    "wires": [
+      [
+        "b1ca1e0da700000d"
+      ]
+    ]
+  },
+  {
+    "id": "b1ca1e0da700000d",
+    "type": "change",
+    "name": "SMS ocena",
+    "rules": [
+      {
+        "t": "set",
+        "p": "payload",
+        "pt": "msg",
+        "to": "payload.tekstOceny",
+        "tot": "msg"
+      }
+    ],
+    "action": "",
+    "property": "",
+    "from": "",
+    "to": "",
+    "reg": false,
+    "x": 850,
+    "y": 460,
+    "wires": [
+      [
+        "b1ca1e0da7000014",
+        "b1ca1e0da7000012",
+        "b1ca1e0da7000013"
+      ]
+    ]
+  },
+  {
+    "id": "b1ca1e0da700000e",
+    "type": "switch",
+    "name": "nowa uwaga?",
+    "property": "payload.tekstUwagi",
+    "propertyType": "msg",
+    "rules": [
+      {
+        "t": "nempty"
+      }
+    ],
+    "checkall": "true",
+    "repair": false,
+    "outputs": 1,
+    "x": 660,
+    "y": 520,
+    "wires": [
+      [
+        "b1ca1e0da700000f"
+      ]
+    ]
+  },
+  {
+    "id": "b1ca1e0da700000f",
+    "type": "change",
+    "name": "SMS uwaga",
+    "rules": [
+      {
+        "t": "set",
+        "p": "payload",
+        "pt": "msg",
+        "to": "payload.tekstUwagi",
+        "tot": "msg"
+      }
+    ],
+    "action": "",
+    "property": "",
+    "from": "",
+    "to": "",
+    "reg": false,
+    "x": 850,
+    "y": 520,
+    "wires": [
+      [
+        "b1ca1e0da7000014",
+        "b1ca1e0da7000012",
+        "b1ca1e0da7000013"
+      ]
+    ]
+  },
+  {
+    "id": "b1ca1e0da7000010",
+    "type": "mqtt out",
+    "name": "afya/zosia/dane",
+    "topic": "afya/zosia/dane",
+    "qos": "1",
+    "retain": "true",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "b1ca1e0da7000017",
+    "x": 790,
+    "y": 580,
+    "wires": []
+  },
+  {
+    "id": "b1ca1e0da7000011",
+    "type": "function",
+    "name": "Jaś",
+    "func": "// SMS do jednej osoby – tekst przychodzi w msg.payload (z „SMS ocena” albo „SMS uwaga”).\nconst NUMER = '48600000001';                       // numer odbiorcy: 48 + 9 cyfr\nconst BRAMKA = 'https://bramka-sms.example/send/';   // adres Twojej bramki SMS\nconst tekst = typeof msg.payload === 'string' ? msg.payload : '';\nif (!tekst) return null;   // nigdy nie wysyłaj pustego SMS-a\nmsg.method = 'GET';\nmsg.url = BRAMKA + NUMER + '?text=' + encodeURIComponent(tekst);\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 1070,
+    "y": 130,
+    "wires": [
+      [
+        "b1ca1e0da7000015"
+      ]
+    ]
+  },
+  {
+    "id": "b1ca1e0da7000012",
+    "type": "function",
+    "name": "Kasia",
+    "func": "// SMS do jednej osoby – tekst przychodzi w msg.payload (z „SMS ocena” albo „SMS uwaga”).\nconst NUMER = '48600000002';                       // numer odbiorcy: 48 + 9 cyfr\nconst BRAMKA = 'https://bramka-sms.example/send/';   // adres Twojej bramki SMS\nconst tekst = typeof msg.payload === 'string' ? msg.payload : '';\nif (!tekst) return null;   // nigdy nie wysyłaj pustego SMS-a\nmsg.method = 'GET';\nmsg.url = BRAMKA + NUMER + '?text=' + encodeURIComponent(tekst);\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 1070,
+    "y": 280,
+    "wires": [
+      [
+        "b1ca1e0da7000015"
+      ]
+    ]
+  },
+  {
+    "id": "b1ca1e0da7000013",
+    "type": "function",
+    "name": "Tomek",
+    "func": "// SMS do jednej osoby – tekst przychodzi w msg.payload (z „SMS ocena” albo „SMS uwaga”).\nconst NUMER = '48600000003';                       // numer odbiorcy: 48 + 9 cyfr\nconst BRAMKA = 'https://bramka-sms.example/send/';   // adres Twojej bramki SMS\nconst tekst = typeof msg.payload === 'string' ? msg.payload : '';\nif (!tekst) return null;   // nigdy nie wysyłaj pustego SMS-a\nmsg.method = 'GET';\nmsg.url = BRAMKA + NUMER + '?text=' + encodeURIComponent(tekst);\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 1070,
+    "y": 340,
+    "wires": [
+      [
+        "b1ca1e0da7000015"
+      ]
+    ]
+  },
+  {
+    "id": "b1ca1e0da7000014",
+    "type": "function",
+    "name": "Zosia",
+    "func": "// SMS do jednej osoby – tekst przychodzi w msg.payload (z „SMS ocena” albo „SMS uwaga”).\nconst NUMER = '48600000004';                       // numer odbiorcy: 48 + 9 cyfr\nconst BRAMKA = 'https://bramka-sms.example/send/';   // adres Twojej bramki SMS\nconst tekst = typeof msg.payload === 'string' ? msg.payload : '';\nif (!tekst) return null;   // nigdy nie wysyłaj pustego SMS-a\nmsg.method = 'GET';\nmsg.url = BRAMKA + NUMER + '?text=' + encodeURIComponent(tekst);\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 1070,
+    "y": 490,
+    "wires": [
+      [
+        "b1ca1e0da7000015"
+      ]
+    ]
+  },
+  {
+    "id": "b1ca1e0da7000015",
+    "type": "http request",
+    "name": "bramka SMS",
+    "method": "GET",
+    "ret": "txt",
+    "paytoqs": "ignore",
+    "url": "",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [
+      {
+        "keyType": "other",
+        "keyValue": "X-SMS-Token",
+        "valueType": "other",
+        "valueValue": "TWOJ_TOKEN"
+      }
+    ],
+    "x": 1270,
+    "y": 310,
+    "wires": [
+      [
+        "b1ca1e0da7000016"
+      ]
+    ]
+  },
+  {
+    "id": "b1ca1e0da7000016",
+    "type": "debug",
+    "name": "odpowiedź bramki",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 1480,
+    "y": 310,
+    "wires": []
+  },
+  {
+    "id": "b1ca1e0da7000017",
+    "type": "mqtt-broker",
+    "name": "broker MQTT",
+    "broker": "localhost",
+    "port": "1883",
+    "clientid": "",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true,
+    "autoUnsubscribe": true,
+    "birthTopic": "",
+    "birthQos": "0",
+    "birthRetain": "false",
+    "birthPayload": "",
+    "birthMsg": {},
+    "closeTopic": "",
+    "closeQos": "0",
+    "closeRetain": "false",
+    "closePayload": "",
+    "closeMsg": {},
+    "willTopic": "",
+    "willQos": "0",
+    "willRetain": "false",
+    "willPayload": "",
+    "willMsg": {},
+    "userProps": "",
+    "sessionExpiry": ""
+  }
+]
