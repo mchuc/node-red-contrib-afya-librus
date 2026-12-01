@@ -130,7 +130,7 @@ for notes (a *switch* node, rule “is not empty”, for each), otherwise an SMS
 Each node serves its own web page with the grades (and the vault) – one node, path and password per child
 (e.g. `/afya/john` and `/afya/anna`):
 
-* student and class at the top, tabs **Term 1 / Term 2 / Whole year** (the current term opens first),
+* student and class at the top, tabs **Term 1 / Term 2 / Whole year** (term 2 opens by itself once there is a term-2 grade or the mid-year grade – *śródroczna*, not the predicted one – is given; the school's own term dates decide, not the month),
 * subjects in alphabetical order, the **weighted average right after the subject name**,
 * laid out like the register: **a column per month** (month names on top, empty months too), every grade in its
   month's column, coloured by value, with the weight as a small number and **the day under it** – **hover or tap a
@@ -386,7 +386,7 @@ rodzice dostają jeden SMS, którą stronę otworzyć i odblokować.
 Każdy węzeł pokazuje własną stronę z ocenami (i sejfem) – osobny węzeł, ścieżka i hasło dla każdego dziecka
 (np. `/afya/jas` i `/afya/zosia`):
 
-* na górze uczeń i klasa, zakładki **Okres 1 / Okres 2 / Cały rok** (otwiera się bieżący okres),
+* na górze uczeń i klasa, zakładki **Okres 1 / Okres 2 / Cały rok** (okres 2 otwiera się sam, gdy jest już ocena z okresu 2 albo wystawiona – nie przewidywana – ocena śródroczna; decydują daty okresów w szkole, nie miesiąc),
 * przedmioty alfabetycznie, **średnia ważona zaraz po nazwie przedmiotu**,
 * układ jak w dzienniku: **kolumna na każdy miesiąc** (na górze nazwy miesięcy, puste miesiące też), każda ocena
   w kolumnie swojego miesiąca, w kolorze wg wartości, waga jako mała liczba, a **pod oceną dzień** – **po najechaniu

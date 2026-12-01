@@ -18,6 +18,8 @@ node-red-contrib-afya-ksef), we arm the system to the max – poznając nowe zag
 - Grades page laid out like the register: a column per month (month names on top, empty months too), every grade
   in its month's column with the day under it, predicted / term / final grades in the last column "końcowe";
   in "Cały rok" a solid line where term 2 starts; on a phone the table scrolls sideways with the subjects fixed
+- Grades page opens term 2 also as soon as the mid-year grade (śródroczna, not the predicted one) is given – before,
+  only after the first term-2 grade
 - Grades page: new tab "Uwagi" with the teacher notes (newest first, green positive, red negative) when the node reads
   notes; the child's name from the vault in the header when there is no own page title; the links (🔓 Sejf, Librus,
   Wyloguj) also on a phone

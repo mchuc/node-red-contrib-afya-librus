@@ -404,3 +404,21 @@ test('strona: oceny w kolumnach miesięcy jak w dzienniku – nagłówek z miesi
   assert.match(R, /<th scope="col" class="o2" title="[^"]*od tego miesiąca okres 2">/);
   assert.match(html, /<table class="dz"/);
 });
+
+test('strona: który okres otwiera się sam – okres 2 po pierwszej ocenie z okresu 2 albo po wystawionej ocenie śródrocznej', () => {
+  const czas = '2026-11-25T09:45:00.000Z';
+  const d = dane();
+  const tylkoOkres1 = { ...d, oceny: d.oceny.filter((o) => o.semestr === 1) };
+  assert.match(stronaOcen({ dane: tylkoOkres1, czas }), /id="o1" checked/);
+  // przewidywana śródroczna jeszcze nie zamyka okresu 1
+  assert.ok(tylkoOkres1.oceny.some((o) => /przewidywana śródroczna/.test(o.kategoria)));
+  assert.doesNotMatch(stronaOcen({ dane: tylkoOkres1, czas }), /id="o2" checked/);
+  // wystawiona śródroczna (okres 2 jeszcze bez ocen) – od razu okres 2
+  const poKlasyfikacji = {
+    ...tylkoOkres1,
+    oceny: [...tylkoOkres1.oceny, { ...tylkoOkres1.oceny.find((o) => o.typ !== 'biezaca'), id: 'srodroczna', kategoria: 'śródroczna', data: '2027-01-27' }],
+  };
+  assert.match(stronaOcen({ dane: poKlasyfikacji, czas }), /id="o2" checked/);
+  // są oceny z okresu 2 – okres 2
+  assert.match(stronaOcen({ dane: d, czas }), /id="o2" checked/);
+});
