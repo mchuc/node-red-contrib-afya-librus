@@ -101,8 +101,8 @@ test('strona: przedmioty alfabetycznie, średnia zaraz po nazwie, data w podpowi
   assert.match(okres1, /<b>Matematyka<\/b><span class="sr v-b" title="[^"]*wyliczona[^"]*">4,07\*<\/span>/);
   // ocena z wagą, poprawa w nawiasie, data w podpowiedzi
   assert.match(okres1, />4<s>\[1\]<\/s><sub>2<\/sub><span class="t"><b>17\.11\.2026<\/b>/);
-  // mała data pod oceną (MM.DD, bez roku) – widoczna bez najeżdżania
-  assert.match(okres1, />4<s>\[1\]<\/s><sub>2<\/sub><span class="t">.*?<\/span><\/span><small>11\.17<\/small><\/span>/);
+  // pod oceną dzień (miesiąc jest w nagłówku kolumny) – widoczny bez najeżdżania
+  assert.match(okres1, />4<s>\[1\]<\/s><sub>2<\/sub><span class="t">.*?<\/span><\/span><small>17<\/small><\/span>/);
   // „+” nie liczy się do średniej, ocena przewidywana osobno (pełna ramka)
   assert.match(okres1, /class="g v-x nl"[^>]*>\+/);
   assert.match(okres1, /class="g v-b k"[^>]*>4<span class="t"><b>08\.01\.2027<\/b><br>przewidywana śródroczna/);
@@ -364,4 +364,43 @@ test('strona: uwagi nauczycieli w osobnej zakładce (najnowsze na górze, kolor 
   assert.match(uw, /<div class="u u-n">[\s\S]*<span class="u-r v-d">negatywna<\/span>/);
   d.uwagi = [];
   assert.match(stronaOcen({ dane: d, czas: '2026-11-25T09:45:00.000Z' }), /Brak uwag\./);
+});
+
+test('strona: oceny w kolumnach miesięcy jak w dzienniku – nagłówek z miesiącami, puste miesiące, końcowe na końcu, początek okresu 2', () => {
+  const d = dane();
+  const html = stronaOcen({ dane: d, czas: '2026-11-25T09:45:00.000Z' }, { tytul: 'Jaś' });
+  const widokOkresu = (k) => html.slice(html.indexOf(`class="okres ${k}"`), html.indexOf('</section>', html.indexOf(`class="okres ${k}"`)));
+  /** Nagłówki kolumn i komórki wiersza przedmiotu (tekst ocen w kolejnych kolumnach). */
+  const tabela = (k) => {
+    const w = widokOkresu(k);
+    const naglowki = [...w.slice(w.indexOf('<thead>'), w.indexOf('</thead>')).matchAll(/<th[^>]*>(.*?)<\/th>/g)].map((m) => m[1].replace(/<[^>]+>/g, ''));
+    const wiersz = (p) => {
+      const t = w.slice(w.indexOf(`<b>${p}</b>`));
+      return t.slice(0, t.indexOf('</tr>')).split('<td').slice(1).map((c) => [...c.matchAll(/tabindex="0">([^<]*)/g)].map((m) => m[1]).join(' '));
+    };
+    return { naglowki, wiersz };
+  };
+  const zakres = (o) => o.filter((x) => x.typ === 'biezaca' && !x.zastapiona);
+  const miesiace = (sem) => [...new Set(zakres(d.oceny).filter((o) => sem === 'R' || o.semestr === sem).map((o) => o.data.slice(0, 7)))].sort();
+  assert.ok(miesiace(1).length >= 1);
+
+  const k1 = tabela('k1');
+  assert.equal(k1.naglowki[0], 'Przedmiot');
+  // każda ocena w kolumnie swojego miesiąca: Matematyka 4[1] z 2026-11-17 → kolumna „lis”
+  const iLis = k1.naglowki.indexOf('lis') - 1;
+  assert.ok(iLis >= 0, 'jest kolumna listopada');
+  assert.match(k1.wiersz('Matematyka')[iLis], /\b4\b/);
+  // ocena przewidywana w ostatniej kolumnie „końcowe”
+  assert.equal(k1.naglowki.at(-1), 'końcowe');
+  assert.match(k1.wiersz('Matematyka').at(-1), /^4$/);
+  // miesiące bez przerw (puste też mają kolumnę), wg kalendarza
+  const KROTKO = ['sty', 'lut', 'mar', 'kwi', 'maj', 'cze', 'lip', 'sie', 'wrz', 'paź', 'lis', 'gru'];
+  const kolumnyMiesiecy = k1.naglowki.filter((n) => KROTKO.includes(n));
+  for (let i = 1; i < kolumnyMiesiecy.length; i++) {
+    assert.equal(KROTKO[(KROTKO.indexOf(kolumnyMiesiecy[i - 1]) + 1) % 12], kolumnyMiesiecy[i]);
+  }
+  // cały rok: gruba kreska tam, gdzie zaczyna się okres 2
+  const R = widokOkresu('kR');
+  assert.match(R, /<th scope="col" class="o2" title="[^"]*od tego miesiąca okres 2">/);
+  assert.match(html, /<table class="dz"/);
 });

@@ -132,8 +132,10 @@ Each node serves its own web page with the grades (and the vault) – one node, 
 
 * student and class at the top, tabs **Term 1 / Term 2 / Whole year** (the current term opens first),
 * subjects in alphabetical order, the **weighted average right after the subject name**,
-* the grades in order, coloured by value, with the weight as a small number and a **small date under each grade**
-  (month.day, e.g. `11.17`) – **hover or tap a grade** to see the full date, category, weight, teacher and comment,
+* laid out like the register: **a column per month** (month names on top, empty months too), every grade in its
+  month's column, coloured by value, with the weight as a small number and **the day under it** – **hover or tap a
+  grade** to see the full date, category, weight, teacher and comment; predicted / term / final grades in the last
+  column *końcowe*; in *Whole year* a solid line marks where term 2 starts; on a phone the table scrolls sideways,
 * dashed frame – the grade does not count to the average; solid frame – predicted / term / final grade,
 * tab **Uwagi** – the teacher notes, newest first (green positive, red negative), when *Send info about a new note*
   is on; they are stored encrypted together with the grades,
@@ -386,8 +388,11 @@ Każdy węzeł pokazuje własną stronę z ocenami (i sejfem) – osobny węzeł
 
 * na górze uczeń i klasa, zakładki **Okres 1 / Okres 2 / Cały rok** (otwiera się bieżący okres),
 * przedmioty alfabetycznie, **średnia ważona zaraz po nazwie przedmiotu**,
-* kolejne oceny w kolorach wg wartości, waga jako mała liczba, a **pod każdą oceną mała data** (miesiąc.dzień,
-  np. `11.17`) – **po najechaniu albo dotknięciu** widać pełną datę, kategorię, wagę, nauczyciela i komentarz,
+* układ jak w dzienniku: **kolumna na każdy miesiąc** (na górze nazwy miesięcy, puste miesiące też), każda ocena
+  w kolumnie swojego miesiąca, w kolorze wg wartości, waga jako mała liczba, a **pod oceną dzień** – **po najechaniu
+  albo dotknięciu** widać pełną datę, kategorię, wagę, nauczyciela i komentarz; oceny przewidywane, śródroczne
+  i roczne w ostatniej kolumnie *końcowe*; w *Cały rok* gruba kreska tam, gdzie zaczyna się okres 2; na telefonie
+  tabelę przewija się w bok,
 * ramka przerywana – ocena nie liczy się do średniej; pełna ramka – ocena przewidywana, śródroczna lub roczna,
 * zakładka **Uwagi** – uwagi nauczycieli, najnowsze na górze (pozytywne na zielono, negatywne na czerwono), gdy
   włączone jest *Send info about a new note*; zapisane zaszyfrowane razem z ocenami,
