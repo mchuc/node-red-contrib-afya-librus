@@ -39,15 +39,22 @@
     const TEXTS = {
       en: {
         name: 'Name', namePh: 'e.g. Librus – John', lang: 'Labels', langAuto: 'system language ({l})',
-        secAccount: 'Librus Synergia account', login: 'Login', loginPh: 'parent or student login', password: 'Password',
-        credHint: 'Stored as Node-RED credentials – never exported with the flow.',
+        secVault: "Vault – child's name, Librus login and password",
+        vaultHint: "The child's name, Librus login and password are never typed here – only on the <b>web page</b> (section " +
+          '<i>Grades page</i> below needs a password or token): they go into a vault encrypted with a vault password that is ' +
+          'stored nowhere. The vault also holds the key that encrypts the grades saved on disk. After every Node-RED restart ' +
+          'the page asks for that password – until then the node does not connect to Librus. A login and password from an ' +
+          'older version kept in the node settings are moved into the vault once (the page offers it) and removed from Node-RED.',
+        reminder: 'Vault locked', remOnce: 'SMS text once after a restart', remAlways: 'SMS text at every check until unlocked',
+        reminderHint: 'While the vault is locked the node does not ask Librus; <code>msg.payload.tekstSejf</code> carries a text to send.',
+        sVault: "Log in: <b>child's name, login and password from the vault</b> (password on the web page after every restart).",
         secGrade: 'New grade', sendGrade: 'Send info about a new grade', text: 'Text',
         appendAll: 'Append all grades of the subject, e.g. <code>| oceny: 5(1), 6(3), 4[1](2)</code>', output: 'output',
         secNote: 'New note', sendNote: 'Send info about a new note (<i>uwaga</i>)',
         bezPl: 'Without Polish letters (160 instead of 70 characters per SMS)',
         bothHint: 'Both texts together, one line each: <code>payload.tekst</code> – empty when nothing is new.',
-        secPage: 'Grades page', showPage: 'Show a web page with the grades (class, subjects A–Z, averages)',
-        pageTitle: 'Page title', pageTitlePh: "e.g. John's grades (empty = student's name)", pagePath: 'Page path',
+        secPage: 'Grades page (and the vault)',
+        pageTitle: 'Page title', pageTitlePh: "e.g. John's grades (empty = child's name from the vault)", pagePath: 'Page path',
         pathHint: 'One path per child, e.g. <code>afya/john</code> and <code>afya/anna</code>. Address:',
         afterDeploy: '(works after deploy)', pagePassword: 'Page password',
         pwHint: 'Login form, then the browser stays logged in for 30 days. Stored as Node-RED credentials.',
@@ -63,20 +70,27 @@
         sNoNote: 'New notes: <b>no info</b> (notes are not read).',
         sBoth: 'Both together: <code>payload.tekst</code>.', sBezPl: 'Polish letters are replaced (ą → a …).',
         sPage: 'Grades page:', sPwToken: 'password, or the link with the token', sPw: 'password',
-        sToken: 'only the link with the token', sOff: '<b>off until a password or token is set</b>',
+        sToken: 'only the link with the token', sOff: '<b>off until a password or token is set – no vault, no Librus</b>',
         sVar: 'Last result is also stored in {v}.', sNoVar: 'Last result is not stored in a context variable.',
       },
       pl: {
         name: 'Nazwa', namePh: 'np. Librus – Jaś', lang: 'Etykiety', langAuto: 'język systemu ({l})',
-        secAccount: 'Konto Librus Synergia', login: 'Login', loginPh: 'login rodzica lub ucznia', password: 'Hasło',
-        credHint: 'Zapisywane jako dane uwierzytelniające Node-RED – nie trafiają do eksportu flow.',
+        secVault: 'Sejf – imię dziecka, login i hasło do Librusa',
+        vaultHint: 'Imienia dziecka, loginu ani hasła do Librusa nie wpisuje się tutaj – tylko na <b>stronie WWW</b> (sekcja ' +
+          '<i>Strona z ocenami</i> niżej musi mieć hasło albo token): trafiają do sejfu szyfrowanego hasłem, którego nie ' +
+          'zapisujemy nigdzie. W sejfie jest też klucz, którym szyfrujemy oceny zapisane na dysku. Po każdym restarcie Node-RED ' +
+          'strona poprosi o to hasło – do tego czasu węzeł nie łączy się z Librusem. Login i hasło ze starszej wersji ' +
+          '(w ustawieniach węzła) przenosimy do sejfu jednorazowo (strona to proponuje) i usuwamy z Node-RED.',
+        reminder: 'Sejf zamknięty', remOnce: 'tekst SMS raz po restarcie', remAlways: 'tekst SMS przy każdym sprawdzeniu, aż do podania hasła',
+        reminderHint: 'Przy zamkniętym sejfie węzeł nie pyta Librusa; w <code>msg.payload.tekstSejf</code> jest tekst do wysłania.',
+        sVault: 'Logowanie: <b>imię dziecka, login i hasło z sejfu</b> (hasło na stronie WWW po każdym restarcie).',
         secGrade: 'Nowa ocena', sendGrade: 'Wysyłaj info o nowej ocenie', text: 'Tekst',
         appendAll: 'Dopisz wszystkie oceny z przedmiotu, np. <code>| oceny: 5(1), 6(3), 4[1](2)</code>', output: 'wyjście',
         secNote: 'Nowa uwaga', sendNote: 'Wysyłaj info o nowej uwadze',
         bezPl: 'Bez polskich znaków (160 zamiast 70 znaków w jednym SMS-ie)',
         bothHint: 'Oba teksty razem, każdy w osobnej linii: <code>payload.tekst</code> – pusty, gdy nic nowego.',
-        secPage: 'Strona z ocenami', showPage: 'Pokazuj stronę z ocenami (klasa, przedmioty A–Z, średnie)',
-        pageTitle: 'Tytuł strony', pageTitlePh: 'np. Oceny Jasia (puste = imię i nazwisko ucznia)', pagePath: 'Ścieżka strony',
+        secPage: 'Strona z ocenami (i sejf)',
+        pageTitle: 'Tytuł strony', pageTitlePh: 'np. Oceny Jasia (puste = imię dziecka z sejfu)', pagePath: 'Ścieżka strony',
         pathHint: 'Każde dziecko – osobna ścieżka, np. <code>afya/jas</code> i <code>afya/ola</code>. Adres:',
         afterDeploy: '(działa po wdrożeniu)', pagePassword: 'Hasło strony',
         pwHint: 'Formularz logowania, potem przeglądarka pamięta logowanie przez 30 dni. Zapisywane jako dane uwierzytelniające Node-RED.',
@@ -92,7 +106,7 @@
         sNoNote: 'Nowe uwagi: <b>bez informacji</b> (uwagi nie są czytane).',
         sBoth: 'Oba razem: <code>payload.tekst</code>.', sBezPl: 'Polskie znaki są zamieniane (ą → a …).',
         sPage: 'Strona z ocenami:', sPwToken: 'hasło albo link z tokenem', sPw: 'hasło',
-        sToken: 'tylko link z tokenem', sOff: '<b>wyłączona, dopóki nie ustawisz hasła lub tokenu</b>',
+        sToken: 'tylko link z tokenem', sOff: '<b>wyłączona, dopóki nie ustawisz hasła lub tokenu – bez niej nie ma sejfu ani Librusa</b>',
         sVar: 'Ostatni wynik trafia też do {v}.', sNoVar: 'Ostatni wynik nie jest zapisywany w zmiennej kontekstu.',
       },
     };
@@ -152,7 +166,7 @@
         szablonUwagi: { value: '' },
         variableName: { value: '', required: false },
         scope: { value: 'global' },
-        strona: { value: false },
+        przypomnienieSejfu: { value: 'raz' },
         tytulStrony: { value: '' },
         sciezka: {
           value: 'afya/oceny',
@@ -162,8 +176,7 @@
         },
       },
       credentials: {
-        login: { type: 'text' },
-        haslo: { type: 'password' },
+        // imię dziecka, login i hasło do Librusa – tylko w sejfie (strona WWW), nigdy tutaj
         hasloStrony: { type: 'password' },
         tokenStrony: { type: 'text' },
       },
@@ -176,6 +189,7 @@
       oneditprepare: function () {
         if (!this.scope) $('#node-input-scope').val('global');
         if (['auto', 'en', 'pl'].indexOf(this.lang) < 0) $('#node-input-lang').val('auto'); // starsze węzły
+        if (['raz', 'zawsze'].indexOf(this.przypomnienieSejfu) < 0) $('#node-input-przypomnienieSejfu').val('raz');
         const form = $('#node-input-lang').closest('.afya-form');
         let T = afyaApplyLang(form, TEXTS, $('#node-input-lang').val());
         const variable = $('#node-input-variableName');
@@ -204,15 +218,13 @@
           const token = String($('#node-input-tokenStrony').val() || '').trim();
           return token ? adresStrony() + '?token=' + encodeURIComponent(token) : '';
         };
+        // strona jest zawsze – tylko na niej tworzy się i otwiera sejf
         const odswiezStrone = function () {
-          const wl = $('#node-input-strona').is(':checked');
-          $('.afya-librus-page').toggle(wl);
           $('#afya-librus-url').text(adresStrony()).attr('href', adresStrony());
           const link = linkZTokenem();
           $('#afya-librus-token-link').text(link).attr('href', link);
-          $('.afya-librus-token-row').toggle(wl && !!link);
+          $('.afya-librus-token-row').toggle(!!link);
         };
-        $('#node-input-strona').on('change', odswiezStrone);
         $('#node-input-sciezka, #node-input-tokenStrony').on('change keyup', odswiezStrone);
         $('#afya-librus-token-gen').on('click', function (e) {
           e.preventDefault();
@@ -230,7 +242,7 @@
         odswiezStrone();
 
         const summary = function () {
-          let text = '';
+          let text = T('sVault') + '<br>';
           if ($('#node-input-oceny').is(':checked')) {
             let grade = $('#node-input-szablon').val() || DEFAULT_GRADE;
             if ($('#node-input-zTablica').is(':checked')) grade += ' | oceny: %tablica%';
@@ -245,12 +257,10 @@
           }
           text += '<br>' + T('sBoth');
           if ($('#node-input-bezPl').is(':checked')) text += '<br>' + T('sBezPl');
-          if ($('#node-input-strona').is(':checked')) {
-            const zHaslem = !!$('#node-input-hasloStrony').val();
-            const zTokenem = !!String($('#node-input-tokenStrony').val() || '').trim();
-            text += '<br>' + T('sPage') + ' <code>' + esc(adresStrony()) + '</code> – ' +
-              (zHaslem && zTokenem ? T('sPwToken') : zHaslem ? T('sPw') : zTokenem ? T('sToken') : T('sOff')) + '.';
-          }
+          const zHaslem = !!$('#node-input-hasloStrony').val();
+          const zTokenem = !!String($('#node-input-tokenStrony').val() || '').trim();
+          text += '<br>' + T('sPage') + ' <code>' + esc(adresStrony()) + '</code> – ' +
+            (zHaslem && zTokenem ? T('sPwToken') : zHaslem ? T('sPw') : zTokenem ? T('sToken') : T('sOff')) + '.';
           const key = plainKey(variable.typedInput('value'));
           text += '<br>' + (key
             ? T('sVar', { v: '<code>' + variable.typedInput('type') + '.' + esc(key) + '</code>' })
@@ -258,7 +268,7 @@
           $('#afya-librus-summary').html(text);
         };
         $('#node-input-szablon, #node-input-szablonUwagi').on('change keyup', summary);
-        $('#node-input-oceny, #node-input-zTablica, #node-input-uwagi, #node-input-bezPl, #node-input-strona').on('change', summary);
+        $('#node-input-oceny, #node-input-zTablica, #node-input-uwagi, #node-input-bezPl').on('change', summary);
         $('#node-input-sciezka, #node-input-tokenStrony, #node-input-hasloStrony').on('change keyup', summary);
         variable.on('change', summary);
         $('#node-input-lang').on('change', function () {
@@ -287,16 +297,16 @@
       </select>
     </div>
 
-    <div class="afya-section"><i class="fa fa-user-circle"></i> <span data-t="secAccount">Librus Synergia account</span></div>
+    <div class="afya-section"><i class="fa fa-lock"></i> <span data-t="secVault">Vault – child's name, Librus login and password</span></div>
+    <div class="afya-hint" data-t="vaultHint"></div>
     <div class="form-row">
-      <label for="node-input-login"><i class="fa fa-user"></i> <span data-t="login">Login</span></label>
-      <input type="text" id="node-input-login" data-t-ph="loginPh" placeholder="parent or student login" autocomplete="off" style="width: 65%;">
+      <label for="node-input-przypomnienieSejfu"><i class="fa fa-bell"></i> <span data-t="reminder">Vault locked</span></label>
+      <select id="node-input-przypomnienieSejfu" style="width: 65%;">
+        <option value="raz" data-t="remOnce">SMS text once after a restart</option>
+        <option value="zawsze" data-t="remAlways">SMS text at every check until unlocked</option>
+      </select>
     </div>
-    <div class="form-row">
-      <label for="node-input-haslo"><i class="fa fa-lock"></i> <span data-t="password">Password</span></label>
-      <input type="password" id="node-input-haslo" autocomplete="new-password" style="width: 65%;">
-    </div>
-    <div class="afya-hint" data-t="credHint">Stored as Node-RED credentials – never exported with the flow.</div>
+    <div class="afya-hint" data-t="reminderHint"></div>
 
     <div class="afya-section"><i class="fa fa-star-half-o"></i> <span data-t="secGrade">New grade</span></div>
     <div class="afya-check">
@@ -314,7 +324,7 @@
     <div class="afya-hint afya-librus-grades">
       <code>%zapis%</code> <code>%ocena%</code> <code>%przedmiot%</code> <code>%kategoria%</code>
       <code>%komentarz%</code> <code>%waga%</code> <code>%data%</code> <code>%nauczyciel%</code> <code>%srednia%</code>
-      <code>%tablica%</code> <code>%semestr%</code> <code>%uczen%</code> · <span data-t="output">output</span>: <code>payload.tekstOceny</code>
+      <code>%tablica%</code> <code>%semestr%</code> <code>%uczen%</code> <code>%imie%</code> · <span data-t="output">output</span>: <code>payload.tekstOceny</code>
     </div>
 
     <div class="afya-section"><i class="fa fa-exclamation-circle"></i> <span data-t="secNote">New note</span></div>
@@ -328,7 +338,7 @@
     </div>
     <div class="afya-hint afya-librus-notes">
       <code>%tresc%</code> <code>%rodzaj%</code> <code>%kategoria%</code> <code>%nauczyciel%</code>
-      <code>%data%</code> <code>%uczen%</code> · <span data-t="output">output</span>: <code>payload.tekstUwagi</code>
+      <code>%data%</code> <code>%uczen%</code> <code>%imie%</code> · <span data-t="output">output</span>: <code>payload.tekstUwagi</code>
     </div>
 
     <div class="afya-section"><i class="fa fa-mobile"></i> SMS</div>
@@ -338,32 +348,28 @@
     </div>
     <div class="afya-hint" data-t="bothHint">Both texts together, one line each: <code>payload.tekst</code> – empty when nothing is new.</div>
 
-    <div class="afya-section"><i class="fa fa-table"></i> <span data-t="secPage">Grades page</span></div>
-    <div class="afya-check">
-      <input type="checkbox" id="node-input-strona">
-      <label for="node-input-strona" data-t="showPage">Show a web page with the grades (class, subjects A–Z, averages)</label>
-    </div>
-    <div class="form-row afya-librus-page">
+    <div class="afya-section"><i class="fa fa-table"></i> <span data-t="secPage">Grades page (and the vault)</span></div>
+    <div class="form-row">
       <label for="node-input-tytulStrony"><i class="fa fa-header"></i> <span data-t="pageTitle">Page title</span></label>
-      <input type="text" id="node-input-tytulStrony" data-t-ph="pageTitlePh" placeholder="e.g. John's grades (empty = student's name)" style="width: 65%;">
+      <input type="text" id="node-input-tytulStrony" data-t-ph="pageTitlePh" placeholder="e.g. John's grades (empty = child's name from the vault)" style="width: 65%;">
     </div>
-    <div class="form-row afya-librus-page">
+    <div class="form-row">
       <label for="node-input-sciezka"><i class="fa fa-link"></i> <span data-t="pagePath">Page path</span></label>
       <input type="text" id="node-input-sciezka" placeholder="afya/john" style="width: 65%;">
     </div>
-    <div class="afya-hint afya-librus-page"><span data-t="pathHint">One path per child, e.g. <code>afya/john</code> and <code>afya/anna</code>. Address:</span>
+    <div class="afya-hint"><span data-t="pathHint">One path per child, e.g. <code>afya/john</code> and <code>afya/anna</code>. Address:</span>
       <a id="afya-librus-url" target="_blank" rel="noopener"></a> <span data-t="afterDeploy">(works after deploy)</span></div>
-    <div class="form-row afya-librus-page">
+    <div class="form-row">
       <label for="node-input-hasloStrony"><i class="fa fa-key"></i> <span data-t="pagePassword">Page password</span></label>
       <input type="password" id="node-input-hasloStrony" autocomplete="new-password" style="width: 65%;">
     </div>
-    <div class="afya-hint afya-librus-page" data-t="pwHint">Login form, then the browser stays logged in for 30 days. Stored as Node-RED credentials.</div>
-    <div class="form-row afya-librus-page">
+    <div class="afya-hint" data-t="pwHint">Login form, then the browser stays logged in for 30 days. Stored as Node-RED credentials.</div>
+    <div class="form-row">
       <label for="node-input-tokenStrony"><i class="fa fa-ticket"></i> <span data-t="token">Access token</span></label>
       <input type="text" id="node-input-tokenStrony" data-t-ph="tokenPh" placeholder="optional – link without logging in" autocomplete="off" style="width: calc(65% - 92px);">
       <button type="button" id="afya-librus-token-gen" class="red-ui-button" style="margin-left: 4px;"><i class="fa fa-random"></i> <span data-t="generate">Generate</span></button>
     </div>
-    <div class="afya-hint afya-librus-page" data-t="tokenHint">For a smart mirror or a wall tablet: the link below opens the page without logging in.
+    <div class="afya-hint" data-t="tokenHint">For a smart mirror or a wall tablet: the link below opens the page without logging in.
       Anyone with the link sees the grades – generate a new token to revoke it. Set a password, a token, or both.</div>
     <div class="afya-hint afya-librus-token-row"><a id="afya-librus-token-link" target="_blank" rel="noopener" style="word-break: break-all;"></a>
       <button type="button" id="afya-librus-token-copy" class="red-ui-button red-ui-button-small" style="margin-left: 6px;"><i class="fa fa-copy"></i> <span data-t="copy">Copy</span></button></div>
@@ -384,6 +390,17 @@
   <p>Logs in to the Polish school register <b>Librus Synergia</b>, reads the grades (optionally also teacher
     notes) and tells you <b>what is new and what it is for</b> – category, comment, weight, teacher.
     The output is ready for an SMS gateway. No Home Assistant needed.</p>
+
+  <h3>Vault (the only way)</h3>
+  <p>Set a page password (or access token), deploy, open the page and <b>create the vault</b> there: the child's name,
+    the Librus login and password, and a vault password. They are encrypted (scrypt + AES-256-GCM) in
+    <code>~/.node-red/afya-librus/&lt;id&gt;-sejf.json</code>; the vault password is stored nowhere. The grades saved on
+    disk (seen grades and notes, the last read for the page) are encrypted with a data key kept in the vault. A login and
+    password from an older version in the node settings are moved into the vault once (the page offers it).
+    After every Node-RED restart the vault is locked – the node does not ask Librus and gives an SMS text in
+    <code>payload.tekstSejf</code> (once, or at every check) – until someone enters the vault password on the page.
+    On <b>🔓 Sejf</b>: change the child's name / Librus login / password, change the vault password, close or delete
+    the vault.</p>
 
   <h3>Inputs</h3>
   <p>Every message starts one check – connect an <i>inject</i> repeated every hour.</p>
@@ -424,27 +441,32 @@
     <dt class="optional">payload.uwagi, payload.noweUwagi <span class="property-type">array</span></dt>
     <dd>Only with <i>Send info about a new note</i>: <code>tresc, data, nauczyciel, rodzaj, kategoria, id</code>.</dd>
     <dt>payload.uczen, payload.klasa <span class="property-type">string</span></dt>
-    <dd>Student and class.</dd>
+    <dd>Student (as in Librus) and class.</dd>
+    <dt>payload.imie <span class="property-type">string</span></dt>
+    <dd>The child's name from the vault – also <code>%imie%</code> in both SMS templates.</dd>
+    <dt>payload.sejf, payload.tekstSejf <span class="property-type">string</span></dt>
+    <dd><code>otwarty</code> / <code>zamkniety</code> / <code>brak</code>; while locked <code>ok: false</code>, no Librus
+      query, <code>tekstSejf</code> = SMS text (once or at every check, see <i>Vault locked</i>).</dd>
     <dt>payload.pierwszyOdczyt <span class="property-type">boolean</span></dt>
     <dd><code>true</code> on the very first check – grades are only remembered, <code>nowe</code> is empty.</dd>
   </dl>
 
   <h3>Grades page</h3>
-  <p>With <i>Show a web page with the grades</i> the node serves a page at
+  <p>The node always serves a page (it also holds the vault) at
     <code>http://&lt;node-red&gt;:1880/&lt;page path&gt;</code> (under <code>httpNodeRoot</code>): student and class,
     subjects in alphabetical order, the weighted average right after the subject name and the grades in order –
-    hover or tap a grade to see its date, category, weight and teacher. Tabs: term 1, term 2, whole year.
+    hover or tap a grade to see its date, category, weight and teacher. Tabs: term 1, term 2, whole year and – when notes are read – <i>Uwagi</i> (teacher notes, newest first).
     The average is taken from Librus (columns Śr.I / Śr.II / Śr.R); when the school hides it, it is calculated
     from the Librus weights and marked with <code>*</code>.</p>
   <p>Access: the <i>page password</i> (login form, session cookie for 30 days) and/or the <i>access token</i> –
     the link <code>…/afya/john?token=…</code> opens the page without logging in (smart mirror, wall tablet).
-    Without a password and a token the page stays off. <i>Page title</i> is shown in the header and the browser
-    tab (empty = student's name). Each child gets its own node, path and password/token, e.g.
-    <code>afya/john</code> and <code>afya/anna</code>. The last result is kept, so the page works right after
-    a restart.</p>
+    Without a password and a token the page stays off – and so do the vault and Librus. <i>Page title</i> is shown in
+    the header and the browser tab (empty = the child's name from the vault). Each child gets its own node, path and
+    password/token, e.g. <code>afya/john</code> and <code>afya/anna</code>. The last result is kept (encrypted), so the
+    page works right after the vault is opened.</p>
 
   <h3>Details</h3>
-  <p>Seen grades are saved in <code>~/.node-red/afya-librus/</code>, so a restart does not cause duplicate SMS.
+  <p>Seen grades are saved (encrypted) in <code>~/.node-red/afya-librus/</code>, so a restart does not cause duplicate SMS.
     Pass only a non-empty text to the SMS gateway: <code>payload.tekstOceny</code> for grades and
     <code>payload.tekstUwagi</code> for notes – a <i>switch</i> (“is not empty”) for each, so they go as separate SMS
     (also to different people). <code>payload.tekst</code> holds both together.
@@ -459,9 +481,15 @@
     <i>Send info about a new note</i> włączają każdy z tekstów. <code>msg.test = true</code> – test SMS.
     Pierwszy odczyt tylko zapamiętuje oceny. Opcjonalnie ostatni wynik trafia do zmiennej <b>global</b> lub
     <b>flow</b>.</p>
-  <p><b>Strona z ocenami</b> – po włączeniu węzeł pokazuje stronę pod podaną ścieżką (np. <code>/afya/jas</code>):
+  <p><b>Sejf (jedyna droga)</b> – ustaw hasło strony WWW, wdróż, otwórz stronę i tam <b>utwórz sejf</b>: imię dziecka,
+    login i hasło do Librusa oraz hasło do sejfu. Hasła do sejfu nie zapisujemy nigdzie; oceny na dysku są szyfrowane
+    kluczem z sejfu, a login i hasło ze starszej wersji (w ustawieniach węzła) przenosimy do sejfu jednorazowo. Po każdym
+    restarcie Node-RED sejf jest zamknięty: węzeł nie pyta Librusa, w <code>payload.tekstSejf</code> daje tekst SMS (raz
+    albo przy każdym sprawdzeniu), aż ktoś poda hasło na stronie. <code>%imie%</code> w szablonach SMS – imię dziecka
+    z sejfu. Nie ma nic ważniejszego niż rodzina.</p>
+  <p><b>Strona z ocenami</b> – węzeł zawsze pokazuje stronę pod podaną ścieżką (np. <code>/afya/jas</code>):
     klasa, przedmioty alfabetycznie, średnia ważona z Librusa zaraz po nazwie i kolejne oceny (data po najechaniu).
-    Dostęp po haśle strony albo bez logowania z linku z tokenem (<code>?token=…</code>, np. na lustrze lub tablecie).
+    Zakładka <i>Uwagi</i> – uwagi nauczycieli (gdy węzeł je czyta). Dostęp po haśle strony albo bez logowania z linku z tokenem (<code>?token=…</code>, np. na lustrze lub tablecie).
     Własny tytuł strony w polu <i>Page title</i>. Każde dziecko – osobny węzeł, ścieżka i hasło/token.</p>
 
   <p><small>Marcin Chuć · MIT · unofficial, not affiliated with Librus</small></p>

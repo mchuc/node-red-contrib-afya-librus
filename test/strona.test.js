@@ -8,6 +8,7 @@ const path = require('path');
 const { czytajTabeleOcen, scalSrednie } = require('../lib/librus');
 const { zarejestrujStrone, normalizujSciezke, stronaOcen } = require('../lib/strona');
 const { HTML_OCENY, atrapaLibrusa } = require('./fixtures/atrapa');
+const { _otwarte } = require('../lib/sejf');
 
 /** Atrapa serwera HTTP Node-RED (express): trasy w _router.stack. */
 function serwer() {
@@ -18,7 +19,7 @@ function serwer() {
 }
 
 /** Wywołuje trasę jak przeglądarka; zwraca { status, naglowki, body }. */
-function zadanie(app, method, sciezka, { cookie = '', body, query = {} } = {}) {
+function zadanie(app, method, sciezka, { cookie = '', body, query = {}, origin } = {}) {
   const warstwa = app._router.stack.find((w) => w.route.path === sciezka && w.route.methods[method]);
   if (!warstwa) return Promise.resolve({ status: 404, naglowki: {}, body: '' });
   return new Promise((resolve) => {
@@ -29,7 +30,9 @@ function zadanie(app, method, sciezka, { cookie = '', body, query = {} } = {}) {
       set(n) { Object.assign(this.naglowki, n); return this; },
       send(b) { resolve({ status: this.kod, naglowki: this.naglowki, body: String(b) }); },
     };
-    const req = { headers: { cookie }, query, body, baseUrl: '', path: sciezka, ip: '10.0.0.1', secure: false };
+    const headers = { cookie, host: 'nr.local:1880' };
+    if (origin) headers.origin = origin;
+    const req = { headers, query, body, baseUrl: '', path: sciezka, ip: '10.0.0.1', secure: false };
     warstwa.route.stack[0].handle(req, res);
   });
 }
@@ -139,16 +142,28 @@ test('dwoje dzieci: osobne strony; ta sama ścieżka w dwóch węzłach jest odr
   zarejestrujStrone(RED, wezel('c'), { sciezka: '/librus/jas', haslo: 'h3', tytul: 'X', stan: () => ({}) })();
 });
 
-test('węzeł: strona pokazuje ostatni odczyt i pamięta go po restarcie', async (t) => {
+test('węzeł + sejf: przeniesienie z ustawień, oceny zaszyfrowane, restart = sejf zamknięty, hasło sejfu otwiera i loguje', async (t) => {
   const prawdziwyFetch = globalThis.fetch;
   t.after(() => (globalThis.fetch = prawdziwyFetch));
-  globalThis.fetch = atrapaLibrusa().fetch;
+  let pytania = 0;
+  const atrapa = atrapaLibrusa().fetch;
+  globalThis.fetch = (url, o) => {
+    pytania++;
+    return atrapa(url, o);
+  };
+  _otwarte.clear();
 
   const userDir = fs.mkdtempSync(path.join(os.tmpdir(), 'afya-librus-strona-'));
+  const k = path.join(userDir, 'afya-librus');
+  // jawny plik z wersji 1.4.x: widziane oceny i ostatni odczyt
+  fs.mkdirSync(k, { recursive: true });
+  const { oceny } = czytajTabeleOcen(HTML_OCENY);
+  fs.writeFileSync(path.join(k, 'n1.json'), JSON.stringify({ widziane: oceny.map((o) => o.id), aktualizacja: '2026-11-30T10:00:00.000Z', ostatni: { dane: dane(), czas: '2026-11-30T10:00:00.000Z' } }));
+
   const httpNode = serwer();
-  const uruchom = () => {
+  const uruchom = (credentials, config = {}) => {
     let Ctor;
-    const handlers = {};
+    const w = { handlers: {}, statusy: [], wyslane: [], zapisaneDane: [] };
     const RED = {
       settings: { userDir },
       httpNode,
@@ -156,40 +171,131 @@ test('węzeł: strona pokazuje ostatni odczyt i pamięta go po restarcie', async
       nodes: {
         createNode(node, cfg) {
           node.id = cfg.id;
-          node.credentials = { login: 'rodzic', haslo: 'tajne', hasloStrony: 'strona-1' };
-          node.on = (e, fn) => (handlers[e] = fn);
-          node.status = () => {};
+          node.credentials = credentials;
+          node.on = (e, fn) => (w.handlers[e] = fn);
+          node.status = (st) => w.statusy.push(st);
           node.warn = () => {};
+          node.log = () => {};
           node.error = (e) => assert.fail(String(e));
+          node.receive = (msg) => w.handlers.input(msg, (m) => w.wyslane.push(m), () => {});
           node.context = () => ({ global: { set() {} }, flow: { set() {} } });
+          w.node = node;
         },
         registerType(_, c) { Ctor = c; },
+        addCredentials: (id, c) => w.zapisaneDane.push([id, c]),
       },
     };
     require('../afya-librus.js')(RED);
-    new Ctor({ id: 'n1', name: 'Librus – Jaś', strona: true, sciezka: 'librus/jas' });
-    return handlers;
+    new Ctor({ id: 'n1', name: 'Librus – 1', sciezka: 'librus/jas', przypomnienieSejfu: 'raz', ...config });
+    w.wyslij = (msg = {}) => new Promise((resolve) => w.handlers.input(msg, resolve, () => {}));
+    w.zamknij = (usuniety = false) => new Promise((resolve) => w.handlers.close(usuniety, resolve));
+    return w;
   };
+  const czekajNa = async (warunek) => {
+    for (let i = 0; i < 300 && !warunek(); i++) await new Promise((r) => setTimeout(r, 10));
+  };
+  const sejfu = (body, opcje = {}) => zadanie(httpNode, 'post', '/librus/jas', { ...opcje, body });
+  const HASLO = 'bardzo tajne hasło';
 
-  let h = uruchom();
-  const zaloguj = async () =>
-    ciastko(await zadanie(httpNode, 'post', '/librus/jas', { body: { haslo: 'strona-1' } }));
-  let cookie = await zaloguj();
-  assert.match((await zadanie(httpNode, 'get', '/librus/jas', { cookie })).body, /pojawią się po pierwszym sprawdzeniu/);
+  // 1) starsza wersja: login i hasło w ustawieniach węzła – nie są używane, dopóki nie ma sejfu
+  let w = uruchom({ login: 'jk4410u', haslo: 'tajne', hasloStrony: 'strona-1' });
+  assert.match(w.statusy.at(-1).text, /vault: create it on the page \/librus\/jas/);
+  const m0 = await w.wyslij();
+  assert.deepEqual([m0.payload.ok, m0.payload.sejf], [false, 'brak']);
+  assert.match(m0.payload.tekstSejf, /sejf nie jest utworzony – otwórz stronę \/librus\/jas/);
+  assert.equal(pytania, 0, 'bez sejfu – zero zapytań do Librusa');
 
-  await new Promise((resolve) => h.input({}, () => {}, resolve));
-  let strona = (await zadanie(httpNode, 'get', '/librus/jas', { cookie })).body;
-  assert.match(strona, /Kowalski Jaś/);
+  // 2) logowanie na stronę → „Utwórz sejf” z propozycją przeniesienia loginu z ustawień (tylko maska)
+  const c = ciastko(await sejfu({ haslo: 'strona-1' }));
+  const formularz = (await zadanie(httpNode, 'get', '/librus/jas', { cookie: c })).body;
+  assert.match(formularz, /<h1>Utwórz sejf<\/h1>/);
+  assert.match(formularz, /Imię dziecka[\s\S]*name="imie"[\s\S]*required/);
+  assert.match(formularz, /<input type="checkbox" id="s-ust" name="zUstawien" value="1" checked> Użyj loginu i hasła z ustawień węzła \(login jk•••u\)/);
+  assert.match(formularz, /Nie ma nic ważniejszego niż rodzina/);
+  assert.ok(!formularz.includes('tajne') && !formularz.includes('jk4410u'), 'ani login, ani hasło nie trafiają na stronę');
+  // CSRF, różne hasła, bez imienia
+  const dobre = { akcja: 'sejf-utworz', imie: 'Jaś', zUstawien: '1', hasloSejfu: HASLO, hasloSejfu2: HASLO };
+  assert.equal((await zadanie(httpNode, 'post', '/librus/jas', { cookie: c, body: dobre, origin: 'https://zla.example' })).status, 403);
+  assert.match((await sejfu({ ...dobre, hasloSejfu2: 'inne hasło 123' }, { cookie: c })).body, /nie są takie same/);
+  assert.match((await sejfu({ ...dobre, imie: ' ' }, { cookie: c })).body, /Wpisz imię dziecka/);
+  assert.match((await sejfu({ ...dobre, hasloSejfu: 'krótkie', hasloSejfu2: 'krótkie' }, { cookie: c })).body, /co najmniej 10 znaków/);
+  assert.ok(!fs.existsSync(path.join(k, 'n1-sejf.json')));
+
+  // 3) utworzenie: login i hasło z ustawień → sejf; od razu sprawdzenie Librusa
+  assert.equal((await sejfu(dobre, { cookie: c })).status, 303);
+  await czekajNa(() => w.wyslane.length > 0);
+  const m1 = w.wyslane[0].payload;
+  assert.equal(m1.ok, true);
+  assert.equal(m1.imie, 'Jaś');
+  assert.equal(m1.pierwszyOdczyt, false, 'widziane oceny z jawnego pliku przeniesione – bez SMS-ów całym rokiem');
+  assert.deepEqual(m1.nowe, []);
+  assert.deepEqual(w.zapisaneDane, [['n1', { hasloStrony: 'strona-1' }]], 'login i hasło usunięte z ustawień węzła');
+  assert.equal(w.node.credentials.login, undefined);
+  assert.ok(!fs.existsSync(path.join(k, 'n1.json')), 'jawny plik skasowany');
+  for (const f of fs.readdirSync(k)) {
+    const tresc = fs.readFileSync(path.join(k, f));
+    for (const jawne of ['tajne', 'jk4410u', 'Jaś', 'Kowalski', 'Matematyka']) assert.ok(!tresc.includes(jawne), `„${jawne}” jawnie w ${f}`);
+  }
+  let strona = (await zadanie(httpNode, 'get', '/librus/jas', { cookie: c })).body;
+  assert.match(strona, /<b>Matematyka<\/b>/);
+  assert.match(strona, /🔓 Sejf/);
+  assert.match(w.statusy.at(-1).text, /ok|new grades|vault open/);
+
+  // 4) restart Node-RED: sejf zamknięty – Librus nie jest pytany, SMS raz, strona prosi o hasło do sejfu
+  await w.zamknij();
+  _otwarte.clear();
+  w = uruchom({ hasloStrony: 'strona-1' });
+  assert.match(w.statusy.at(-1).text, /vault locked/);
+  const przed = pytania;
+  const z1 = await w.wyslij();
+  const z2 = await w.wyslij();
+  assert.equal(pytania, przed);
+  assert.match(z1.payload.tekstSejf, /sejf zamknięty po restarcie Node-RED – oceny nie są sprawdzane. Otwórz stronę \/librus\/jas/);
+  assert.equal(z2.payload.tekstSejf, '');
+  const zamkniety = await zadanie(httpNode, 'get', '/librus/jas');
+  assert.match(zamkniety.body, /🔒 Sejf zamknięty/);
+  assert.match(zamkniety.body, /W sejfie: login do Librusa <b>jk•••u<\/b>/);
+  assert.ok(!zamkniety.body.includes('Jaś'), 'przy zamkniętym sejfie imienia nie widać');
+  const zle = await sejfu({ akcja: 'sejf-otworz', hasloSejfu: 'złe hasło 12345' });
+  assert.equal(zle.status, 401);
+  assert.match(zle.body, /Nieprawidłowe hasło do sejfu/);
+  const otw = await sejfu({ akcja: 'sejf-otworz', hasloSejfu: HASLO });
+  assert.equal(otw.status, 303);
+  const c2 = ciastko(otw);
+  await czekajNa(() => w.wyslane.length > 0);
+  assert.equal(w.wyslane[0].payload.ok, true);
+  strona = (await zadanie(httpNode, 'get', '/librus/jas', { cookie: c2 })).body;
   assert.match(strona, /<b>Matematyka<\/b>/);
 
-  // restart Node-RED: zamknięcie węzła, nowa instancja – oceny wczytane z pliku stanu
-  await new Promise((resolve) => h.close(false, resolve));
-  assert.equal(httpNode._router.stack.length, 0);
-  h = uruchom();
-  cookie = await zaloguj();
-  strona = (await zadanie(httpNode, 'get', '/librus/jas', { cookie })).body;
-  assert.match(strona, /<b>Matematyka<\/b>/);
-  await new Promise((resolve) => h.close(false, resolve));
+  // 5) zarządzanie: sekcje zwinięte; zmiana imienia (login i hasło bez zmian); zła para haseł
+  const zarz = (await zadanie(httpNode, 'get', '/librus/jas', { cookie: c2, query: { sejf: '1' } })).body;
+  assert.match(zarz, /🔓 Sejf otwarty[\s\S]*W sejfie: <b>Jaś<\/b> · login do Librusa <b>jk•••u<\/b>[\s\S]*Dziecko i konto Librus[\s\S]*Zmień hasło do sejfu[\s\S]*Usuń sejf/);
+  assert.doesNotMatch(zarz, /<details[^>]* open>/);
+  const zleD = await sejfu({ akcja: 'sejf-dane', imie: 'Jasiek', hasloSejfu: 'złe hasło 12345' }, { cookie: c2 });
+  assert.equal(zleD.status, 401);
+  assert.match(zleD.body, /<details class="sek" open><summary>Dziecko i konto Librus<\/summary><p class="err">Nieprawidłowe hasło do sejfu/);
+  w.wyslane.length = 0;
+  const dane2 = await sejfu({ akcja: 'sejf-dane', imie: 'Jasiek', login: '', haslo: '', hasloSejfu: HASLO }, { cookie: c2 });
+  assert.match(dane2.body, /<p class="ok">Zapisane w sejfie – sprawdzam Librusa/);
+  await czekajNa(() => w.wyslane.length > 0);
+  assert.equal(w.wyslane[0].payload.ok, true, 'login i hasło zostały');
+  assert.equal(w.wyslane[0].payload.imie, 'Jasiek');
+  assert.match((await zadanie(httpNode, 'get', '/librus/jas', { cookie: c2 })).body, /<h1>Jasiek<\/h1>/);
+
+  // 6) zamknij → strona znowu pyta o hasło; usuń → zaszyfrowane oceny też znikają
+  assert.equal((await sejfu({ akcja: 'sejf-zamknij' }, { cookie: c2 })).status, 303);
+  assert.match((await zadanie(httpNode, 'get', '/librus/jas', { cookie: c2 })).body, /🔒 Sejf zamknięty/);
+  await sejfu({ akcja: 'sejf-otworz', hasloSejfu: HASLO }, { cookie: c2 });
+  assert.match((await sejfu({ akcja: 'sejf-usun', hasloSejfu: HASLO }, { cookie: c2 })).body, /Zaznacz „Tak, usuń sejf”/);
+  assert.equal((await sejfu({ akcja: 'sejf-usun', hasloSejfu: HASLO, potwierdz: '1' }, { cookie: c2 })).status, 303);
+  assert.deepEqual(fs.readdirSync(k), []);
+  assert.match((await zadanie(httpNode, 'get', '/librus/jas', { cookie: c2 })).body, /<h1>Utwórz sejf<\/h1>/);
+  await w.zamknij(true);
+
+  // bez hasła i tokenu strony – nie ma gdzie utworzyć sejfu
+  const bez = uruchom({}, { sciezka: 'librus/bez' });
+  assert.match(bez.statusy.at(-1).text, /set a page password or token/);
+  await bez.zamknij(true);
 });
 
 test('token w linku: strona bez logowania, zły token odrzucony, „tylko link” bez hasła', async () => {
@@ -241,4 +347,21 @@ test('po 10 błędnych tokenach adres jest blokowany', async () => {
   await Promise.all(proby);
   assert.equal((await zadanie(RED.httpNode, 'get', '/x', { query: { token: 'dobry' } })).status, 429);
   zamknij();
+});
+
+test('strona: uwagi nauczycieli w osobnej zakładce (najnowsze na górze, kolor wg rodzaju); bez czytania uwag – bez zakładki', () => {
+  const d = dane();
+  assert.doesNotMatch(stronaOcen({ dane: d, czas: '2026-11-25T09:45:00.000Z' }), /for="oU"/);
+  d.uwagi = [
+    { id: 'a', tresc: 'Rozmawiał na lekcji', data: '2026-10-14', nauczyciel: 'Testowa Anna', rodzaj: 'negatywna', kategoria: 'Zachowanie' },
+    { id: 'b', tresc: 'Pomoc przy <apelu>', data: '2026-11-05', nauczyciel: 'Przykładowy Jan', rodzaj: 'pozytywna', kategoria: 'Aktywność' },
+  ];
+  const html = stronaOcen({ dane: d, czas: '2026-11-25T09:45:00.000Z' });
+  assert.match(html, /<label for="oU">Uwagi<span class="ile">2<\/span><\/label>/);
+  const uw = html.slice(html.indexOf('<section class="okres kU">'));
+  assert.ok(uw.indexOf('2026-11-05') < uw.indexOf('2026-10-14'), 'najnowsza na górze');
+  assert.match(uw, /<div class="u u-p"><div><div class="u-g"><b>2026-11-05<\/b><span class="u-r v-a">pozytywna<\/span><span>Aktywność<\/span><i>Przykładowy Jan<\/i><\/div><div class="u-t">Pomoc przy &lt;apelu&gt;<\/div>/);
+  assert.match(uw, /<div class="u u-n">[\s\S]*<span class="u-r v-d">negatywna<\/span>/);
+  d.uwagi = [];
+  assert.match(stronaOcen({ dane: d, czas: '2026-11-25T09:45:00.000Z' }), /Brak uwag\./);
 });

@@ -41,12 +41,38 @@ npm install github:mchuc/node-red-contrib-afya-librus
 
 Restart Node-RED. The node **librus grades** appears in the **AFYA** palette group.
 
+### Vault – child's name, Librus login and password
+
+*Nothing is more important than family – so the child's login, password and grades get the same protection as
+company invoices in [node-red-contrib-afya-ksef](https://github.com/mchuc/node-red-contrib-afya-ksef). Learning new
+things, we arm the system to the max.*
+
+The Librus login and password are **never typed into the node settings**. They live only in the node's vault:
+
+1. In the node set the **page path** and a **page password** (or an access token), deploy.
+2. Open the page (e.g. `http://<node-red>:1880/afya/john`) and **create the vault**: the child's name, the Librus
+   login and password, and a vault password (at least 10 characters).
+3. The vault is encrypted with that password (scrypt + AES-256-GCM, file `~/.node-red/afya-librus/<node-id>-sejf.json`,
+   mode 0600); the password is stored nowhere. The vault also holds a random data key – the grades saved on disk
+   (seen grades and notes, the last read for the page) are encrypted with it (`<node-id>-stan.enc`).
+4. After **every Node-RED restart** the vault is locked: the node does not ask Librus and gives an SMS text in
+   `payload.tekstSejf` (once after the restart, or at every check – *Vault locked*), until someone enters the vault
+   password on the page. The vault password also logs in to the page. A redeploy does not lock the vault.
+5. **🔓 Sejf** on the page: change the child's name, the Librus login or password (an empty field keeps what is in the
+   vault), change the vault password, close the vault, delete it (with the encrypted grades – the next check starts
+   silent again).
+
+Upgrading from 1.4.x: the login and password from the node settings are moved into the vault **once** (the page
+offers it, just type the child's name and a vault password) and removed from Node-RED (`flows_cred.json` is rewritten
+at the next deploy); the plaintext `<node-id>.json` is encrypted and deleted, so no SMS storm after the upgrade.
+Each child has its own node, page and vault.
+
 ### Configuration
 
 | Field | Description |
 |---|---|
 | Labels | Language of the descriptions in the edit dialog: *system language* (Polish for a Polish system, English for all others), *English* or *Polski*. Only the descriptions change – fields and values stay the same. |
-| Login, Password | Parent or student account. Stored as Node-RED *credentials*, never exported with the flow. |
+| Vault locked | What `payload.tekstSejf` says while the vault is locked: *SMS text once after a restart* (default) or *at every check until unlocked*. The child's name, Librus login and password are in the vault (see above), not here. |
 | Send info about a new grade | On (default): new grades get a text in `payload.tekstOceny`. Off: no grade text (the grades are still in `payload.nowe`). |
 | New grade · Text | SMS line template for a new grade. Default: `%uczen%: %zapis% z %przedmiot% (%kategoria%) %komentarz%` |
 | Append all grades of the subject | Adds `\| oceny: 5(3), 3-(2), 4[1](2)` (current semester of the subject) to each grade line. |
@@ -54,15 +80,15 @@ Restart Node-RED. The node **librus grades** appears in the **AFYA** palette gro
 | New note · Text | SMS line template for a new note. Default: `%uczen%: uwaga %rodzaj% – %tresc% (%nauczyciel%)` |
 | Without Polish letters | Replaces ą→a, ł→l … in both texts, so one SMS holds 160 instead of 70 characters. |
 | Variable | Optional: the last `msg.payload` is also stored in a **global** (readable from any flow) or **flow** context variable, e.g. `global.get("librus_john")`. |
-| Show a web page with the grades | Turns on the grades page (see below). |
-| Page path | Address of the page, e.g. `afya/john` → `http://<node-red>:1880/afya/john`. One path per child. Default: `afya/oceny`. |
-| Page title | Shown in the page header and the browser tab, e.g. `John's grades`. Empty = student's name. |
+| Page path | Address of the page (and the vault), e.g. `afya/john` → `http://<node-red>:1880/afya/john`. One path per child. Default: `afya/oceny`. The page is always on. |
+| Page title | Shown in the page header and the browser tab, e.g. `John's grades`. Empty = the child's name from the vault. |
 | Page password | Password for the page (login form, 30-day session). Stored as credentials. |
 | Access token | Optional. The link `…/afya/john?token=…` opens the page **without logging in** – for a smart mirror or a wall tablet. *Generate* creates a random token, *Copy* copies the whole link. |
 
 Grade placeholders: `%zapis%` `%ocena%` `%przedmiot%` `%kategoria%` `%komentarz%` `%waga%` `%data%`
-`%nauczyciel%` `%srednia%` `%tablica%` `%semestr%` `%uczen%`.
-Note placeholders: `%tresc%` `%rodzaj%` `%kategoria%` `%nauczyciel%` `%data%` `%uczen%`.
+`%nauczyciel%` `%srednia%` `%tablica%` `%semestr%` `%uczen%` `%imie%`.
+Note placeholders: `%tresc%` `%rodzaj%` `%kategoria%` `%nauczyciel%` `%data%` `%uczen%` `%imie%`.
+`%uczen%` is the student as Librus shows it, `%imie%` the child's name from the vault.
 
 ### Usage
 
@@ -76,6 +102,9 @@ Every incoming message starts one check. Ready flows: **Menu → Import → Exam
   the weekend – paint the hours on the week instead of writing cron; the button on a calendar checks Librus at once,
 * **librus-mqtt** – schedule (7:00–15:00 every 45 min, 15:00–21:00 hourly, no checks at night) and MQTT topics
   `afya/dane` (retained, full result), `afya/sms/json` and `afya/sms/tekst` (new grade and new note separately).
+
+In every example a **vault locked?** switch passes a non-empty `payload.tekstSejf` to the SMS path – after a restart
+the parents get one SMS saying which page to open and unlock.
 
 **librus-sms**
 
@@ -98,7 +127,7 @@ for notes (a *switch* node, rule “is not empty”, for each), otherwise an SMS
 
 ### Grades page
 
-Each node can serve its own web page with the grades – one node, path and password per child
+Each node serves its own web page with the grades (and the vault) – one node, path and password per child
 (e.g. `/afya/john` and `/afya/anna`):
 
 * student and class at the top, tabs **Term 1 / Term 2 / Whole year** (the current term opens first),
@@ -106,13 +135,16 @@ Each node can serve its own web page with the grades – one node, path and pass
 * the grades in order, coloured by value, with the weight as a small number and a **small date under each grade**
   (month.day, e.g. `11.17`) – **hover or tap a grade** to see the full date, category, weight, teacher and comment,
 * dashed frame – the grade does not count to the average; solid frame – predicted / term / final grade,
+* tab **Uwagi** – the teacher notes, newest first (green positive, red negative), when *Send info about a new note*
+  is on; they are stored encrypted together with the grades,
+* the child's name from the vault in the header (unless a page title is set), **🔓 Sejf** link to manage the vault,
 * works on a phone and in dark mode, refreshes itself every 15 minutes.
 
 The **average is taken from Librus** (columns Śr.I / Śr.II / Śr.R, so the school's own weights and
 settings apply). If the school hides the averages, it is calculated from the Librus weights (`+` = +0.5,
 `-` = −0.25, only grades with “Licz do średniej: tak”) and marked with `*`.
 
-Access – set a password, a token, or both (without either the page stays off):
+Access – set a password, a token, or both (without either the page stays off – and so do the vault and Librus):
 
 * **password** – a login form, then a session cookie (`HttpOnly`, `SameSite=Strict`) for 30 days; changing the
   password logs everyone out,
@@ -123,8 +155,8 @@ Access – set a password, a token, or both (without either the page stays off):
 
 10 wrong passwords or tokens in 15 minutes block the address for a while.
 The page is served by Node-RED itself (under `httpNodeRoot`), so it is reachable wherever Node-RED is – put it
-behind HTTPS / VPN when you open it to the internet. The last result is stored in
-`~/.node-red/afya-librus/<node-id>.json`, so the page works right after a restart.
+behind HTTPS / VPN when you open it to the internet. The last result is stored encrypted in
+`~/.node-red/afya-librus/<node-id>-stan.enc`, so the page shows the grades as soon as the vault is opened.
 
 ### Output (`msg.payload`)
 
@@ -142,7 +174,9 @@ Field names are Polish (unchanged since 1.0):
 | `srednieLibrus` | only the averages Librus itself shows |
 | `tablica` | all regular grades of a subject in one string, per semester |
 | `uwagi`, `noweUwagi` | teacher notes (only with *Send info about a new note*): `tresc`, `data`, `nauczyciel`, `rodzaj`, `kategoria`, `id` |
-| `uczen`, `klasa` | student and class |
+| `uczen`, `klasa` | student (as in Librus) and class |
+| `imie` | the child's name from the vault |
+| `sejf`, `tekstSejf` | `otwarty` / `zamkniety` / `brak`; while locked `ok: false`, no Librus query, `tekstSejf` = SMS text (once or at every check) |
 | `pierwszyOdczyt` | `true` on the very first check – grades are only remembered |
 | `czas` | time of the check (ISO) |
 
@@ -153,8 +187,8 @@ that are switched on – so you can check the whole SMS path at once. The exampl
 
 ### How new grades are detected
 
-Seen grades and notes are saved in `~/.node-red/afya-librus/<node-id>.json`, so a restart does not cause
-duplicates. The first check only remembers the state (`pierwszyOdczyt: true`) – no SMS with the whole year of
+Seen grades and notes are saved (encrypted with the vault key) in `~/.node-red/afya-librus/<node-id>-stan.enc`,
+so a restart does not cause duplicates. The first check only remembers the state (`pierwszyOdczyt: true`) – no SMS with the whole year of
 grades. Turning on notes later works the same way. A grade is recognised by its Librus number and value, so a
 changed value is reported too.
 
@@ -217,12 +251,38 @@ npm install github:mchuc/node-red-contrib-afya-librus
 
 Potem zrestartuj Node-RED. Węzeł **librus grades** pojawi się w palecie, w grupie **AFYA**.
 
+### Sejf – imię dziecka, login i hasło do Librusa
+
+*Nie ma nic ważniejszego niż rodzina – dlatego login, hasło i oceny dziecka chronimy tak samo jak faktury firmy
+w [node-red-contrib-afya-ksef](https://github.com/mchuc/node-red-contrib-afya-ksef). Poznając nowe zagadnienia,
+uzbrajamy system na maxa.*
+
+Loginu i hasła do Librusa **nie wpisuje się w ustawieniach węzła**. Są tylko w sejfie węzła:
+
+1. W węźle ustaw **ścieżkę strony** i **hasło strony** (albo token dostępu), wdróż.
+2. Otwórz stronę (np. `http://<node-red>:1880/afya/jas`) i **utwórz sejf**: imię dziecka, login i hasło do
+   Librusa oraz hasło do sejfu (co najmniej 10 znaków).
+3. Sejf jest szyfrowany tym hasłem (scrypt + AES-256-GCM, plik `~/.node-red/afya-librus/<id-węzła>-sejf.json`,
+   prawa 0600); hasła nie zapisujemy nigdzie. W sejfie jest też losowy klucz danych – nim szyfrujemy oceny zapisane
+   na dysku (widziane oceny i uwagi, ostatni odczyt dla strony – `<id-węzła>-stan.enc`).
+4. Po **każdym restarcie Node-RED** sejf jest zamknięty: węzeł nie pyta Librusa, a w `payload.tekstSejf` daje tekst
+   SMS (raz po restarcie albo przy każdym sprawdzeniu – *Vault locked*), aż ktoś poda hasło do sejfu na stronie.
+   Hasło do sejfu loguje też na stronę. Ponowne wdrożenie (deploy) nie zamyka sejfu.
+5. **🔓 Sejf** na stronie: zmiana imienia, loginu albo hasła do Librusa (puste pole zostawia to, co jest w sejfie),
+   zmiana hasła do sejfu, zamknięcie, usunięcie (razem z zaszyfrowanymi ocenami – następne sprawdzenie znowu cichy
+   pierwszy odczyt).
+
+Aktualizacja z 1.4.x: login i hasło z ustawień węzła przenosimy do sejfu **jednorazowo** (strona to proponuje –
+wpisujesz tylko imię dziecka i hasło do sejfu) i usuwamy z Node-RED (`flows_cred.json` przy najbliższym wdrożeniu);
+jawny `<id-węzła>.json` szyfrujemy i kasujemy, więc po aktualizacji nie ma lawiny SMS-ów. Każde dziecko ma własny
+węzeł, stronę i sejf.
+
 ### Konfiguracja węzła
 
 | Pole | Opis |
 |---|---|
 | Labels (Etykiety) | Język opisów w oknie konfiguracji: *język systemu* (polski dla polskiego systemu, angielski dla każdego innego), *English* albo *Polski*. Zmieniają się tylko opisy – pola i wartości zostają takie same. |
-| Login, Password | Konto rodzica lub ucznia w Librusie. Zapisywane jako *credentials* Node-RED, więc nie trafiają do eksportu flow. |
+| Vault locked (Sejf zamknięty) | Co mówi `payload.tekstSejf` przy zamkniętym sejfie: *tekst SMS raz po restarcie* (domyślnie) albo *przy każdym sprawdzeniu, aż do podania hasła*. Imię dziecka, login i hasło do Librusa są w sejfie (wyżej), nie tutaj. |
 | Send info about a new grade | Włączone (domyślnie): nowe oceny dostają tekst w `payload.tekstOceny`. Wyłączone: bez tekstu o ocenach (oceny nadal są w `payload.nowe`). |
 | New grade · Text | Szablon linii SMS o nowej ocenie. Domyślnie: `%uczen%: %zapis% z %przedmiot% (%kategoria%) %komentarz%` |
 | Append all grades of the subject | Do każdej linii o ocenie dopisuje `\| oceny: 5(3), 3-(2), 4[1](2)` (bieżący semestr tego przedmiotu). |
@@ -230,16 +290,17 @@ Potem zrestartuj Node-RED. Węzeł **librus grades** pojawi się w palecie, w gr
 | New note · Text | Szablon linii SMS o nowej uwadze. Domyślnie: `%uczen%: uwaga %rodzaj% – %tresc% (%nauczyciel%)` |
 | Without Polish letters | Zamienia ą→a, ł→l itd. w obu tekstach, więc SMS mieści 160 znaków zamiast 70. |
 | Variable | Opcjonalnie: ostatni `msg.payload` trafia też do zmiennej **global** (dostępna z każdego flow) lub **flow**, np. `global.get("librus_jas")`. |
-| Show a web page with the grades | Włącza stronę z ocenami (opis niżej). |
-| Page path | Adres strony, np. `afya/jas` → `http://<node-red>:1880/afya/jas`. Każde dziecko – osobna ścieżka. Domyślnie: `afya/oceny`. |
-| Page title | Tytuł w nagłówku strony i na karcie przeglądarki, np. `Oceny Jasia`. Puste = imię i nazwisko ucznia. |
+| Page path | Adres strony (i sejfu), np. `afya/jas` → `http://<node-red>:1880/afya/jas`. Każde dziecko – osobna ścieżka. Domyślnie: `afya/oceny`. Strona jest zawsze włączona. |
+| Page title | Tytuł w nagłówku strony i na karcie przeglądarki, np. `Oceny Jasia`. Puste = imię dziecka z sejfu. |
 | Page password | Hasło do strony (formularz logowania, sesja na 30 dni). Zapisywane jako *credentials*. |
 | Access token | Opcjonalnie. Link `…/afya/jas?token=…` otwiera stronę **bez logowania** – na lustro albo tablet na ścianie. *Generate* tworzy losowy token, *Copy* kopiuje cały link. |
 
 Pola w szablonie oceny: `%zapis%` `%ocena%` `%przedmiot%` `%kategoria%` `%komentarz%` `%waga%`
-`%data%` `%nauczyciel%` `%srednia%` `%tablica%` `%semestr%` `%uczen%`.
+`%data%` `%nauczyciel%` `%srednia%` `%tablica%` `%semestr%` `%uczen%` `%imie%`.
 
-Pola w szablonie uwagi: `%tresc%` `%rodzaj%` `%kategoria%` `%nauczyciel%` `%data%` `%uczen%`.
+Pola w szablonie uwagi: `%tresc%` `%rodzaj%` `%kategoria%` `%nauczyciel%` `%data%` `%uczen%` `%imie%`.
+
+`%uczen%` to uczeń tak, jak pokazuje go Librus, `%imie%` – imię dziecka z sejfu.
 
 ### Użycie
 
@@ -268,7 +329,8 @@ dla uwag (dla każdego węzeł *switch* z regułą „is not empty”). Inaczej 
 * Jedna funkcja = jeden numer telefonu. Podłącz, kto ma dostawać SMS-y którego dziecka.
 * **bramka SMS** to zwykłe zapytanie HTTP z tokenem w nagłówku `X-SMS-Token` – zmień adres i nagłówki na
   takie, jakich wymaga Twoja bramka.
-* Do ustawienia: login i hasło w węzłach dzieci, numery i adres bramki w funkcjach, token, broker MQTT.
+* Do ustawienia: hasło strony w węzłach dzieci (login i hasło do Librusa – w sejfie na stronie), numery i adres
+  bramki w funkcjach, token, broker MQTT.
 
 #### Przykład „librus-kalendarz”: harmonogram z kalendarzy AFYA
 
@@ -311,11 +373,15 @@ Wariant A ma postać:
 
 `do` to numer odbiorcy; kilka numerów oddziel przecinkami. `od` to nazwa nadawcy. Oba ustawisz
 w węźle **SMS jako JSON**. Zostaw wariant, którego używa Twoja bramka SMS, a drugi usuń.
-Po imporcie ustaw jeszcze login i hasło Librusa oraz adres brokera, a potem kliknij **test SMS**.
+Po imporcie ustaw jeszcze hasło strony i adres brokera, wdróż, utwórz sejf na stronie (imię dziecka, login i hasło
+do Librusa), a potem kliknij **test SMS**.
+
+W każdym przykładzie przełącznik **sejf zamknięty?** przepuszcza niepusty `payload.tekstSejf` do SMS-a – po restarcie
+rodzice dostają jeden SMS, którą stronę otworzyć i odblokować.
 
 #### Strona z ocenami
 
-Każdy węzeł może pokazywać własną stronę z ocenami – osobny węzeł, ścieżka i hasło dla każdego dziecka
+Każdy węzeł pokazuje własną stronę z ocenami (i sejfem) – osobny węzeł, ścieżka i hasło dla każdego dziecka
 (np. `/afya/jas` i `/afya/zosia`):
 
 * na górze uczeń i klasa, zakładki **Okres 1 / Okres 2 / Cały rok** (otwiera się bieżący okres),
@@ -323,13 +389,16 @@ Każdy węzeł może pokazywać własną stronę z ocenami – osobny węzeł, �
 * kolejne oceny w kolorach wg wartości, waga jako mała liczba, a **pod każdą oceną mała data** (miesiąc.dzień,
   np. `11.17`) – **po najechaniu albo dotknięciu** widać pełną datę, kategorię, wagę, nauczyciela i komentarz,
 * ramka przerywana – ocena nie liczy się do średniej; pełna ramka – ocena przewidywana, śródroczna lub roczna,
+* zakładka **Uwagi** – uwagi nauczycieli, najnowsze na górze (pozytywne na zielono, negatywne na czerwono), gdy
+  włączone jest *Send info about a new note*; zapisane zaszyfrowane razem z ocenami,
+* w nagłówku imię dziecka z sejfu (chyba że ustawisz tytuł strony), link **🔓 Sejf** do zarządzania sejfem,
 * działa na telefonie i w trybie ciemnym, sama odświeża się co 15 minut.
 
 **Średnia jest brana z Librusa** (kolumny Śr.I / Śr.II / Śr.R, więc obowiązują wagi i ustawienia szkoły).
 Gdy szkoła ukrywa średnie, jest wyliczana z wag Librusa (`+` = +0,5, `-` = −0,25, tylko oceny z „Licz do
 średniej: tak”) i oznaczona `*`.
 
-Dostęp – ustaw hasło, token albo oba (bez żadnego strona jest wyłączona):
+Dostęp – ustaw hasło, token albo oba (bez żadnego strona jest wyłączona, a z nią sejf i Librus):
 
 * **hasło** – formularz logowania, potem ciasteczko sesji (`HttpOnly`, `SameSite=Strict`) na 30 dni; zmiana hasła
   wylogowuje wszystkich,
@@ -340,7 +409,8 @@ Dostęp – ustaw hasło, token albo oba (bez żadnego strona jest wyłączona):
 
 10 błędnych haseł albo tokenów w 15 minut blokuje adres na chwilę. Stronę
 serwuje sam Node-RED, więc jest dostępna tam, gdzie Node-RED – wystawiając ją do internetu, użyj HTTPS / VPN.
-Ostatni wynik leży w `~/.node-red/afya-librus/<id-węzła>.json`, więc strona działa zaraz po restarcie.
+Ostatni wynik leży zaszyfrowany w `~/.node-red/afya-librus/<id-węzła>-stan.enc`, więc strona pokazuje oceny,
+gdy tylko sejf zostanie otwarty.
 
 #### Wyjście (`msg.payload`)
 
@@ -348,6 +418,7 @@ Ostatni wynik leży w `~/.node-red/afya-librus/<id-węzła>.json`, więc strona 
 {
   "ok": true,
   "czas": "2026-11-25T07:00:03.120Z",
+  "imie": "Jaś",
   "uczen": "Kowalski Jaś",
   "klasa": "7 b",
   "nowe": [
@@ -375,6 +446,7 @@ Ostatni wynik leży w `~/.node-red/afya-librus/<id-węzła>.json`, więc strona 
   "tekst": "Kowalski Jaś: 4[1](2) z Matematyka (Kartkówka) | oceny: 5(3), 3-(2), +, 4[1](2)",
   "tekstOceny": "Kowalski Jaś: 4[1](2) z Matematyka (Kartkówka) | oceny: 5(3), 3-(2), +, 4[1](2)",
   "tekstUwagi": "",
+  "sejf": "otwarty",
   "pierwszyOdczyt": false,
   "oceny": [ "… wszystkie oceny w tym samym formacie …" ],
   "srednie": { "Matematyka": { "1": 4.07, "2": 4.5 } },
@@ -409,6 +481,9 @@ Ostatni wynik leży w `~/.node-red/afya-librus/<id-węzła>.json`, więc strona 
   je ukrywa, wyliczone z wag Librusa. `srednieLibrus` – tylko te, które pokazuje sam Librus.
 * `tablica`: wszystkie oceny bieżące przedmiotu w jednym napisie, osobno dla każdego semestru.
 * `uwagi`, `noweUwagi`: pojawiają się tylko wtedy, gdy włączona jest opcja „Send info about a new note”.
+* `imie`: imię dziecka z sejfu (też `%imie%` w szablonach SMS).
+* `sejf`, `tekstSejf`: `otwarty` / `zamkniety` / `brak`. Przy zamkniętym sejfie `ok: false`, Librus nie jest pytany,
+  a `tekstSejf` to tekst SMS („otwórz stronę … i podaj hasło do sejfu”) – raz albo przy każdym sprawdzeniu.
 
 #### Test SMS
 
@@ -418,8 +493,8 @@ flow jest do tego osobny *inject*.
 
 #### Jak wykrywane są nowości
 
-Lista już widzianych ocen i uwag leży w pliku `~/.node-red/afya-librus/<id-węzła>.json`, więc
-restart Node-RED nie powoduje duplikatów. Pierwsze uruchomienie tylko zapamiętuje stan
+Lista już widzianych ocen i uwag leży (zaszyfrowana kluczem z sejfu) w pliku
+`~/.node-red/afya-librus/<id-węzła>-stan.enc`, więc restart Node-RED nie powoduje duplikatów. Pierwsze uruchomienie tylko zapamiętuje stan
 (`pierwszyOdczyt: true`), żeby nie wysłać SMS-a z całym rokiem ocen. Tak samo działa pierwsze
 włączenie opcji uwag. Ocena jest rozpoznawana po numerze w Librusie i wartości, więc zmiana
 wartości przez nauczyciela też zostanie zgłoszona.

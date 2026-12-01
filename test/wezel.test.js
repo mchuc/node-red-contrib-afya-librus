@@ -7,17 +7,30 @@ const path = require('path');
 
 const { HTML_OCENY, HTML_UWAGI, atrapaLibrusa } = require('./fixtures/atrapa');
 
-/** Minimalny „RED” wystarczający do uruchomienia węzła bez Node-RED. */
-function uruchomWezel({ login = 'rodzic', haslo = 'tajne', config = {} } = {}) {
+const { utworzSejf, _otwarte } = require('../lib/sejf');
+
+const HASLO_SEJFU = 'haslo-sejfu-123';
+
+/**
+ * Minimalny „RED” wystarczający do uruchomienia węzła bez Node-RED.
+ * Imię, login i hasło trafiają do sejfu (otwartego – jak po podaniu hasła na stronie); w ustawieniach węzła
+ * zostaje tylko hasło strony. sejf: false – bez sejfu (jak przed jego utworzeniem na stronie).
+ */
+function uruchomWezel({ login = 'rodzic', haslo = 'tajne', imie = 'Jaś', config = {}, sejf = true } = {}) {
   const userDir = fs.mkdtempSync(path.join(os.tmpdir(), 'afya-librus-'));
+  const s = utworzSejf(path.join(userDir, 'afya-librus', 'n1-sejf.json'));
+  const gotowy = sejf ? s.utworz({ imie, login, haslo }, HASLO_SEJFU) : Promise.resolve();
   let Konstruktor;
   const kontekst = { global: new Map(), flow: new Map() };
   const sklep = (m) => ({
     get: (k, s) => m.get(`${s || 'default'}::${k}`),
     set: (k, v, s) => m.set(`${s || 'default'}::${k}`, v),
   });
+  const stack = [];
+  const dodaj = (method) => (sciezka, handle) => stack.push({ route: { path: sciezka, methods: { [method]: true }, stack: [{ handle }] } });
   const RED = {
     settings: { userDir },
+    httpNode: { _router: { stack }, get: dodaj('get'), post: dodaj('post') },
     kontekst,
     util: {
       parseContextStore(key) {
@@ -29,26 +42,32 @@ function uruchomWezel({ login = 'rodzic', haslo = 'tajne', config = {} } = {}) {
     nodes: {
       createNode(node, cfg) {
         node.id = cfg.id;
-        node.credentials = { login, haslo };
+        node.credentials = { hasloStrony: 'haslo-strony' };
         node.handlers = {};
         node.statusy = [];
         node.ostrzezenia = [];
         node.on = (zdarzenie, fn) => (node.handlers[zdarzenie] = fn);
         node.status = (s) => node.statusy.push(s);
         node.warn = (w) => node.ostrzezenia.push(w);
+        node.error = (e) => node.ostrzezenia.push(e);
         node.context = () => ({ global: sklep(kontekst.global), flow: sklep(kontekst.flow) });
       },
-      registerType(nazwa, ctor) {
+      registerType(nazwa, ctor, opcje) {
         assert.equal(nazwa, 'afya-librus');
+        assert.deepEqual(Object.keys(opcje.credentials), ['login', 'haslo', 'hasloStrony', 'tokenStrony']);
         Konstruktor = ctor;
       },
     },
   };
   require('../afya-librus.js')(RED);
-  const node = new Konstruktor({ id: 'n1', ...config });
-  node.wyslij = (msg) =>
-    new Promise((resolve, reject) => node.handlers.input(msg, resolve, (err) => err && reject(err)));
-  return { node, userDir, RED };
+  let node;
+  const start = gotowy.then(() => {
+    node = new Konstruktor({ id: 'n1', ...config });
+    node.wyslij = (msg) =>
+      new Promise((resolve, reject) => node.handlers.input(msg, resolve, (err) => err && reject(err)));
+  });
+  // wynik do „await”: { node, userDir, RED, sejf }
+  return start.then(() => ({ node, userDir, RED, sejf: s }));
 }
 
 test('węzeł: pierwszy odczyt cichy, potem tylko nowe oceny; msg.test; zapis stanu', async (t) => {
@@ -56,7 +75,7 @@ test('węzeł: pierwszy odczyt cichy, potem tylko nowe oceny; msg.test; zapis st
   t.after(() => (globalThis.fetch = prawdziwyFetch));
   globalThis.fetch = atrapaLibrusa().fetch;
 
-  const { node, userDir } = uruchomWezel({ config: { bezPl: true } });
+  const { node, userDir } = await uruchomWezel({ config: { bezPl: true } });
 
   // 1) pierwszy odczyt – tylko zapamiętanie
   let msg = await node.wyslij({ topic: 'x' });
@@ -66,7 +85,11 @@ test('węzeł: pierwszy odczyt cichy, potem tylko nowe oceny; msg.test; zapis st
   assert.deepEqual(msg.payload.nowe, []);
   assert.equal(msg.payload.tekst, '');
   assert.equal(msg.payload.oceny.length, 8);
-  assert.ok(fs.existsSync(path.join(userDir, 'afya-librus', 'n1.json')));
+  // oceny na dysku tylko zaszyfrowane (bez jawnego pliku z poprzednich wersji)
+  const plik = path.join(userDir, 'afya-librus', 'n1-stan.enc');
+  assert.ok(fs.existsSync(plik) && !fs.existsSync(path.join(userDir, 'afya-librus', 'n1.json')));
+  const naDysku = fs.readFileSync(plik);
+  assert.ok(!naDysku.includes('Matematyka') && !naDysku.includes('Kowalski') && !naDysku.includes('5007'), 'oceny nie leżą jawnie');
 
   // 2) bez zmian – nic nowego
   msg = await node.wyslij({});
@@ -105,14 +128,25 @@ test('węzeł: błąd logowania → ok:false z opisem, bez wyjątku', async (t) 
   t.after(() => (globalThis.fetch = prawdziwyFetch));
   globalThis.fetch = atrapaLibrusa().fetch;
 
-  const { node } = uruchomWezel({ haslo: 'zle' });
+  const { node } = await uruchomWezel({ haslo: 'zle' });
   const msg = await node.wyslij({});
   assert.equal(msg.payload.ok, false);
   assert.match(msg.payload.blad, /Nieprawidłowy login lub hasło/);
   assert.equal(node.statusy.at(-1).fill, 'red');
 
-  const bezHasla = uruchomWezel({ haslo: '' }).node;
-  assert.match((await bezHasla.wyslij({})).payload.blad, /Uzupełnij login i hasło/);
+  // bez sejfu – Librus nie jest pytany, tekst SMS mówi, co zrobić (raz)
+  let pytania = 0;
+  globalThis.fetch = async () => {
+    pytania++;
+    throw new Error('nie powinno pytać Librusa');
+  };
+  const bezSejfu = (await uruchomWezel({ sejf: false, config: { sciezka: 'afya/jas', bezPl: true } })).node;
+  assert.match(bezSejfu.statusy.at(-1).text, /vault: create it on the page \/afya\/jas/);
+  const m1 = await bezSejfu.wyslij({});
+  assert.deepEqual([m1.payload.ok, m1.payload.sejf, m1.payload.tekst, m1.payload.tekstOceny, m1.payload.tekstUwagi], [false, 'brak', '', '', '']);
+  assert.equal(m1.payload.tekstSejf, 'Librus: sejf nie jest utworzony – otworz strone /afya/jas i wpisz w nim imie dziecka, login i haslo do Librusa.');
+  assert.equal((await bezSejfu.wyslij({})).payload.tekstSejf, '', 'SMS tylko raz');
+  assert.equal(pytania, 0);
 });
 
 test('węzeł: zestawienie ocen przedmiotu i uwagi nauczyciela', async (t) => {
@@ -120,11 +154,15 @@ test('węzeł: zestawienie ocen przedmiotu i uwagi nauczyciela', async (t) => {
   t.after(() => (globalThis.fetch = prawdziwyFetch));
   globalThis.fetch = atrapaLibrusa().fetch;
 
-  const { node } = uruchomWezel({ config: { zTablica: true, uwagi: true } });
+  const { node, userDir, sejf } = await uruchomWezel({ config: { zTablica: true, uwagi: true } });
 
   let msg = await node.wyslij({});
   assert.equal(msg.payload.tablica.Matematyka[1], '5(3), 3-(2), +, 4[1](2)');
   assert.equal(msg.payload.uwagi.length, 2);
+  // uwagi są też w zaszyfrowanym pliku (dla strony), nie jawnie
+  const zapis = JSON.parse(sejf.czytajZaszyfrowany(path.join(userDir, 'afya-librus', 'n1-stan.enc')));
+  assert.equal(zapis.ostatni.dane.uwagi.length, 2);
+  assert.ok(!fs.readFileSync(path.join(userDir, 'afya-librus', 'n1-stan.enc')).includes('apelu'));
   assert.deepEqual(msg.payload.noweUwagi, []); // pierwszy odczyt uwag – cicho
 
   // nowa uwaga i poprawa oceny z matematyki (2 → 5) w drugim semestrze
@@ -170,7 +208,7 @@ test('węzeł: checkboxy – tylko oceny, tylko uwagi; starszy węzeł bez pola 
   globalThis.fetch = atrapaLibrusa().fetch;
 
   // starszy węzeł (brak pola „oceny”) – informacja o ocenach jak dotąd włączona, uwag nie czyta
-  let { node } = uruchomWezel();
+  let { node } = await uruchomWezel();
   await node.wyslij({});
   let msg = await node.wyslij({ test: true });
   assert.equal(msg.payload.nowe.length, 1);
@@ -180,7 +218,7 @@ test('węzeł: checkboxy – tylko oceny, tylko uwagi; starszy węzeł bez pola 
   assert.equal(msg.payload.uwagi, undefined);
 
   // tylko uwagi: test SMS podaje najnowszą uwagę, bez oceny
-  ({ node } = uruchomWezel({ config: { oceny: false, uwagi: true } }));
+  ({ node } = await uruchomWezel({ config: { oceny: false, uwagi: true } }));
   await node.wyslij({});
   msg = await node.wyslij({ test: true });
   assert.equal(msg.payload.tekstOceny, '');
@@ -203,7 +241,7 @@ test('węzeł: checkboxy – tylko oceny, tylko uwagi; starszy węzeł bez pola 
 
   // oba wyłączone – nigdy żadnego tekstu
   globalThis.fetch = atrapaLibrusa().fetch;
-  ({ node } = uruchomWezel({ config: { oceny: false, uwagi: false } }));
+  ({ node } = await uruchomWezel({ config: { oceny: false, uwagi: false } }));
   await node.wyslij({});
   msg = await node.wyslij({ test: true });
   assert.equal(msg.payload.tekst, '');
@@ -216,7 +254,7 @@ test('węzeł: ostatni wynik w zmiennej kontekstu (global / flow / magazyn)', as
   globalThis.fetch = atrapaLibrusa().fetch;
 
   // domyślnie global
-  let { node, RED } = uruchomWezel({ config: { variableName: 'librus_jas' } });
+  let { node, RED } = await uruchomWezel({ config: { variableName: 'librus_jas' } });
   let msg = await node.wyslij({});
   const zapisane = RED.kontekst.global.get('default::librus_jas');
   assert.equal(zapisane.ok, true);
@@ -224,17 +262,55 @@ test('węzeł: ostatni wynik w zmiennej kontekstu (global / flow / magazyn)', as
   assert.notEqual(zapisane, msg.payload); // kopia, nie ta sama referencja
 
   // flow + wybrany magazyn kontekstu
-  ({ node, RED } = uruchomWezel({ config: { variableName: '#:(plik)::librus', scope: 'flow' } }));
+  ({ node, RED } = await uruchomWezel({ config: { variableName: '#:(plik)::librus', scope: 'flow' } }));
   await node.wyslij({});
   assert.equal(RED.kontekst.flow.get('plik::librus').ok, true);
 
   // błąd też trafia do zmiennej (ok:false)
-  ({ node, RED } = uruchomWezel({ haslo: 'zle', config: { variableName: 'librus_blad' } }));
+  ({ node, RED } = await uruchomWezel({ haslo: 'zle', config: { variableName: 'librus_blad' } }));
   await node.wyslij({});
   assert.equal(RED.kontekst.global.get('default::librus_blad').ok, false);
 
   // bez nazwy zmiennej nic nie jest zapisywane
-  ({ node, RED } = uruchomWezel());
+  ({ node, RED } = await uruchomWezel());
   await node.wyslij({});
   assert.equal(RED.kontekst.global.size + RED.kontekst.flow.size, 0);
 });
+
+test('węzeł: imię dziecka z sejfu – %imie% w SMS, payload.imie, nagłówek strony', async (t) => {
+  const prawdziwyFetch = globalThis.fetch;
+  t.after(() => (globalThis.fetch = prawdziwyFetch));
+  globalThis.fetch = atrapaLibrusa().fetch;
+
+  const { node, RED } = await uruchomWezel({ imie: 'Jaś', config: { szablon: '%imie%: %zapis% z %przedmiot%', sciezka: 'afya/imie' } });
+  await node.wyslij({});
+  const msg = await node.wyslij({ test: true });
+  assert.equal(msg.payload.imie, 'Jaś');
+  assert.equal(msg.payload.tekstOceny, 'Jaś: 6(2) z Język polski');
+  assert.equal(msg.payload.sejf, 'otwarty');
+
+  // strona: bez dostępu – ani ocen, ani imienia; po zalogowaniu imię z sejfu w nagłówku (bez własnego tytułu) i link do sejfu
+  const zadanie = (method, { cookie = '', body, query = {} } = {}) => {
+    const w = RED.httpNode._router.stack.find((x) => x.route.path === '/afya/imie' && x.route.methods[method]);
+    return new Promise((resolve) => {
+      const res = {
+        kod: 200,
+        naglowki: {},
+        status(k) { this.kod = k; return this; },
+        set(n) { Object.assign(this.naglowki, n); return this; },
+        send(b) { resolve({ status: this.kod, naglowki: this.naglowki, body: String(b) }); },
+      };
+      w.route.stack[0].handle({ headers: { cookie, host: 'nr.local' }, query, body, baseUrl: '', path: '/afya/imie', ip: '10.0.0.7' }, res);
+    });
+  };
+  const obcy = await zadanie('get');
+  assert.match(obcy.body, /Podaj hasło do strony/);
+  assert.ok(!obcy.body.includes('Jaś'));
+  const c = (await zadanie('post', { body: { haslo: 'haslo-strony' } })).naglowki['Set-Cookie'].split(';')[0];
+  const strona = (await zadanie('get', { cookie: c })).body;
+  assert.match(strona, /<title>Jaś<\/title>/);
+  assert.match(strona, /<h1>Jaś<\/h1><div class="sub">Kowalski Jaś · Klasa/);
+  assert.match(strona, /<a href="\/afya\/imie\?sejf=1"[^>]*>🔓 Sejf<\/a>/);
+});
+
+test.after(() => _otwarte.clear());

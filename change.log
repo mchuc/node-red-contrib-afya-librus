@@ -1,3 +1,26 @@
+1.5.0 (2026-12-01):
+Nothing is more important than family – nie ma nic ważniejszego niż rodzina. Learning new things (the vault from
+node-red-contrib-afya-ksef), we arm the system to the max – poznając nowe zagadnienia, uzbrajamy system na maxa.
+- Vault (the only way): the child's name, the Librus login and password are created on the node's web page and
+  encrypted with a vault password that is stored nowhere (scrypt + AES-256-GCM, <id>-sejf.json, 0600); no login or
+  password fields in the edit dialog any more
+- Grades on disk encrypted with a data key from the vault (<id>-stan.enc): seen grades and notes and the last read
+  for the page (grades and teacher notes) – a locked vault means unreadable files
+- After every Node-RED restart the vault is locked until someone enters the vault password on the page (it also logs
+  in to the page); meanwhile the node does not ask Librus and gives payload.tekstSejf – an SMS text once after the
+  restart or at every check (new setting "Vault locked"); payload.sejf = otwarty / zamkniety / brak
+- Upgrade from 1.4.x: the login and password from the node settings are moved into the vault once (the page offers
+  it) and removed from Node-RED; the plaintext <id>.json is encrypted and deleted – no SMS storm after the upgrade
+- 🔓 Sejf on the page: change the child's name / Librus login / password (empty = unchanged), change the vault
+  password, close, delete (with the encrypted grades)
+- The grades page is always on (the vault lives there) – "Show a web page with the grades" is gone; without a page
+  password or token the node status says so
+- Grades page: new tab "Uwagi" with the teacher notes (newest first, green positive, red negative) when the node reads
+  notes; the child's name from the vault in the header when there is no own page title; the links (🔓 Sejf, Librus,
+  Wyloguj) also on a phone
+- New SMS placeholder %imie% – the child's name from the vault; payload.imie
+- Examples: a "vault locked?" switch sends payload.tekstSejf to the parents; setup text says where the vault is created
+
 1.4.2 (2026-11-30):
 - New example librus-kalendarz: the schedule from two AFYA week calendars with a tick (every 45 min at school time,
   every 2 h in the evening and at the weekend) instead of cron injects; built from a real two-children flow –
