@@ -340,7 +340,8 @@ test('węzeł: zapowiedziane kartkówki i sprawdziany z terminarza – cichy pie
   assert.equal(msg.payload.noweTerminy.length, 1);
   const praca = msg.payload.noweTerminy[0];
   assert.equal(praca.rodzaj, 'praca klasowa');
-  assert.equal(msg.payload.tekstTerminarza, `Kowalski Jaś: praca klasowa z Język polski – ${praca.kiedy}`);
+  // domyślny tekst: %imie%: %zapowiedziany% %rodzaj% – %przedmiot%, %kiedy% (%zakres%) – bez opisu nawias znika
+  assert.equal(msg.payload.tekstTerminarza, `Jaś: zapowiedziana praca klasowa – Język polski, ${praca.kiedy}`);
   assert.equal(msg.payload.tekst, msg.payload.tekstTerminarza);
   assert.match(node.statusy.at(-1).text, /tests: 1/);
 
@@ -354,7 +355,8 @@ test('węzeł: zapowiedziane kartkówki i sprawdziany z terminarza – cichy pie
   assert.deepEqual(msg.payload.noweTerminy, []);
   msg = await node.wyslij({ test: true });
   assert.equal(msg.payload.noweTerminy[0].przedmiot, 'Matematyka');
-  assert.match(msg.payload.tekstTerminarza, /^Kowalski Jaś: kartkówka z Matematyka – .+, lekcja 3 Ułamki zwykłe$/);
+  assert.match(msg.payload.tekstTerminarza, /^Jaś: zapowiedziana kartkówka – Matematyka, .+, lekcja 3 \(Ułamki zwykłe\)$/);
+  assert.equal(msg.payload.noweTerminy[0].zakres, undefined, 'pola tylko do SMS-a nie trafiają do payload');
 
   // 5) terminarz chwilowo nie działa – oceny idą dalej, pamięć terminarza zostaje, na stronie poprzedni terminarz
   const atrapa = atrapaLibrusa().fetch;
@@ -387,4 +389,26 @@ test('węzeł: terminarz włączony później (oceny już zapamiętane) – pier
   assert.equal(msg.payload.terminarz.length, 2);
   assert.deepEqual(msg.payload.noweTerminy, []);
   assert.equal(msg.payload.tekstTerminarza, '');
+});
+
+test('węzeł: sprawdziany domyślnie włączone – także w węźle sprzed 1.6 (bez pola „terminarz”); wyłączone = nie czyta', async (t) => {
+  const { KOMORKI, trasaTerminarza } = require('./fixtures/terminarz');
+  const prawdziwyFetch = globalThis.fetch;
+  t.after(() => (globalThis.fetch = prawdziwyFetch));
+  let zapytan = 0;
+  const trasa = trasaTerminarza([[2, KOMORKI.sprawdzian()]]);
+  globalThis.fetch = atrapaLibrusa({ terminarz: (body) => (zapytan++, trasa(body)) }).fetch;
+
+  const stary = (await uruchomWezel({ config: { uwagi: true } })).node; // jak z 1.5: brak pola „terminarz”
+  const msg = await stary.wyslij({ test: true });
+  assert.equal(msg.payload.terminarz.length, 1);
+  assert.match(msg.payload.tekstTerminarza, /^Jaś: zapowiedziany sprawdzian – Fizyka, .+, lekcja 2 \(Dział 2 – ruch Przynieść kalkulator\)$/);
+  assert.ok(zapytan > 0);
+
+  zapytan = 0;
+  const bez = (await uruchomWezel({ config: { terminarz: false } })).node;
+  const m2 = await bez.wyslij({ test: true });
+  assert.equal(m2.payload.terminarz, undefined);
+  assert.equal(m2.payload.tekstTerminarza, '');
+  assert.equal(zapytan, 0);
 });

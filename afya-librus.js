@@ -13,6 +13,7 @@ const {
   DOMYSLNY_SZABLON,
   DOMYSLNY_SZABLON_UWAGI,
   DOMYSLNY_SZABLON_TERMINARZA,
+  poleSmsTerminu,
 } = require('./lib/librus');
 const { zarejestrujStrone, normalizujSciezke } = require('./lib/strona');
 const { utworzSejf } = require('./lib/sejf');
@@ -34,8 +35,9 @@ module.exports = function (RED) {
     // „dopisz oceny z przedmiotu” → do każdej linii SMS: „| oceny: 5(3), 3-(2), 4[1](2)”
     const szablon = (config.szablon || DOMYSLNY_SZABLON) + (config.zTablica ? ' | oceny: %tablica%' : '');
     const szablonUwagi = config.szablonUwagi || DOMYSLNY_SZABLON_UWAGI;
-    // „Send info about a new planned test” – terminarz (kartkówki, sprawdziany …) czytamy tylko wtedy
-    const czytajTerminarz = !!config.terminarz;
+    // „Send info about a new planned test” – terminarz (kartkówki, sprawdziany …); domyślnie włączony,
+    // także w węzłach sprzed 1.6 (bez tego pola) – pierwszy odczyt i tak jest cichy
+    const czytajTerminarz = config.terminarz !== false;
     const szablonTerminarza = config.szablonTerminarza || DOMYSLNY_SZABLON_TERMINARZA;
     const zakres = config.scope === 'flow' ? 'flow' : 'global';
     const { key: zmienna, store: magazyn } = RED.util.parseContextStore(String(config.variableName || '').trim());
@@ -296,7 +298,9 @@ module.exports = function (RED) {
         // osobne teksty ocen, uwag i terminarza (każdy z własnym szablonem) + wszystkie razem w „tekst”
         const tekstOceny = wysylajOceny ? nowe.map((o) => tekstSms(szablon, o, dane.uczen, bezPl, imie)).join('\n') : '';
         const tekstUwagi = noweUwagi.map((u) => tekstSms(szablonUwagi, u, dane.uczen, bezPl, imie)).join('\n');
-        const tekstTerminarza = noweTerminy.map((w) => tekstSms(szablonTerminarza, w, dane.uczen, bezPl, imie)).join('\n');
+        const tekstTerminarza = noweTerminy
+          .map((w) => tekstSms(szablonTerminarza, poleSmsTerminu(w), dane.uczen, bezPl, imie))
+          .join('\n');
 
         msg.payload = {
           ok: true,

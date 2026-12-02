@@ -35,7 +35,7 @@
     const plainKey = (v) => String(v || '').replace(/^#:\(\S+?\)::/, '');
     const DEFAULT_GRADE = '%uczen%: %zapis% z %przedmiot% (%kategoria%) %komentarz%';
     const DEFAULT_NOTE = '%uczen%: uwaga %rodzaj% – %tresc% (%nauczyciel%)';
-    const DEFAULT_TEST = '%uczen%: %rodzaj% z %przedmiot% – %kiedy% %opis%';
+    const DEFAULT_TEST = '%imie%: %zapowiedziany% %rodzaj% – %przedmiot%, %kiedy% (%zakres%)';
     const esc = (v) => $('<span>').text(v).html();
     const TEXTS = {
       en: {
@@ -55,7 +55,9 @@
         secTest: 'Planned test', sendTest: 'Send info about a new planned test or quiz (<i>kartkówka, sprawdzian</i>)',
         testHint: 'Read from the Librus calendar (<i>Terminarz</i>), this and next month: every entry with a subject from ' +
           'today on – <i>kartkówka, sprawdzian, praca klasowa</i> …; a test moved to another day is reported again. ' +
-          '<code>%kiedy%</code> = e.g. <code>pt 5.12, lekcja 3</code>.',
+          'On by default. <code>%kiedy%</code> = e.g. <code>pt 5.12, lekcja 3</code>, <code>%zakres%</code> = the ' +
+          "teacher's description (scope), <code>%zapowiedziany%</code> = zapowiedziany / zapowiedziana / zapowiedziane " +
+          'to match <code>%rodzaj%</code>.',
         bezPl: 'Without Polish letters (160 instead of 70 characters per SMS)',
         bothHint: 'All texts together, one line each: <code>payload.tekst</code> – empty when nothing is new.',
         secPage: 'Grades page (and the vault)',
@@ -96,8 +98,10 @@
         secNote: 'Nowa uwaga', sendNote: 'Wysyłaj info o nowej uwadze',
         secTest: 'Zapowiedziany sprawdzian', sendTest: 'Wysyłaj info o nowej zapowiedzianej kartkówce lub sprawdzianie',
         testHint: 'Z terminarza Librusa, ten i następny miesiąc: każdy wpis z przedmiotem od dziś – <i>kartkówka, ' +
-          'sprawdzian, praca klasowa</i> …; przesunięty na inny dzień przychodzi jeszcze raz. ' +
-          '<code>%kiedy%</code> = np. <code>pt 5.12, lekcja 3</code>.',
+          'sprawdzian, praca klasowa</i> …; przesunięty na inny dzień przychodzi jeszcze raz. Domyślnie włączone. ' +
+          '<code>%kiedy%</code> = np. <code>pt 5.12, lekcja 3</code>, <code>%zakres%</code> = opis nauczyciela (zakres ' +
+          'materiału), <code>%zapowiedziany%</code> = zapowiedziany / zapowiedziana / zapowiedziane – zgodnie z ' +
+          '<code>%rodzaj%</code>.',
         bezPl: 'Bez polskich znaków (160 zamiast 70 znaków w jednym SMS-ie)',
         bothHint: 'Wszystkie teksty razem, każdy w osobnej linii: <code>payload.tekst</code> – pusty, gdy nic nowego.',
         secPage: 'Strona z ocenami (i sejf)',
@@ -177,7 +181,7 @@
         zTablica: { value: false },
         uwagi: { value: false },
         szablonUwagi: { value: '' },
-        terminarz: { value: false },
+        terminarz: { value: true },
         szablonTerminarza: { value: '' },
         variableName: { value: '', required: false },
         scope: { value: 'global' },
@@ -222,6 +226,8 @@
             $('.afya-librus-notes').toggle(this.checked);
           })
           .trigger('change');
+        // węzły sprzed 1.6 nie mają pola „terminarz” – sprawdziany są dla nich domyślnie włączone
+        if (this.terminarz === undefined) $('#node-input-terminarz').prop('checked', true);
         $('#node-input-terminarz')
           .on('change', function () {
             $('.afya-librus-tests').toggle(this.checked);
@@ -373,12 +379,12 @@
     </div>
     <div class="form-row afya-librus-tests">
       <label for="node-input-szablonTerminarza"><i class="fa fa-commenting"></i> <span data-t="text">Text</span></label>
-      <input type="text" id="node-input-szablonTerminarza" placeholder="%uczen%: %rodzaj% z %przedmiot% – %kiedy% %opis%" style="width: 65%;">
+      <input type="text" id="node-input-szablonTerminarza" placeholder="%imie%: %zapowiedziany% %rodzaj% – %przedmiot%, %kiedy% (%zakres%)" style="width: 65%;">
     </div>
     <div class="afya-hint afya-librus-tests" data-t="testHint"></div>
     <div class="afya-hint afya-librus-tests">
-      <code>%rodzaj%</code> <code>%przedmiot%</code> <code>%kiedy%</code> <code>%data%</code> <code>%dzien%</code>
-      <code>%lekcja%</code> <code>%godzina%</code> <code>%opis%</code> <code>%nauczyciel%</code>
+      <code>%zapowiedziany%</code> <code>%rodzaj%</code> <code>%przedmiot%</code> <code>%kiedy%</code> <code>%zakres%</code>
+      <code>%data%</code> <code>%dzien%</code> <code>%lekcja%</code> <code>%godzina%</code> <code>%nauczyciel%</code>
       <code>%uczen%</code> <code>%imie%</code> · <span data-t="output">output</span>: <code>payload.tekstTerminarza</code>
     </div>
 

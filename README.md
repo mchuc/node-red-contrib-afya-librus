@@ -24,7 +24,7 @@ Example SMS (the text is Polish, as it goes to Polish parents):
 ```
 Kowalski Jaś: 4[1](2) z Matematyka (Kartkówka) | oceny: 5(3), 3-(2), +, 4[1](2)
 Kowalski Jaś: uwaga negatywna – Brak zadania domowego (Testowa Anna)
-Kowalski Jaś: kartkówka z Matematyka – pt 5.12, lekcja 3 Ułamki zwykłe
+Jaś: zapowiedziana kartkówka – Matematyka, pt 5.12, lekcja 3 (Ułamki zwykłe)
 ```
 
 Grades are written as in the register: `grade(weight)`. An improved grade looks like `new[old]`,
@@ -80,8 +80,8 @@ Each child has its own node, page and vault.
 | Append all grades of the subject | Adds `\| oceny: 5(3), 3-(2), 4[1](2)` (current semester of the subject) to each grade line. |
 | Send info about a new note | Reads the “Uwagi” page; new notes get a text in `payload.tekstUwagi`. |
 | New note · Text | SMS line template for a new note. Default: `%uczen%: uwaga %rodzaj% – %tresc% (%nauczyciel%)` |
-| Send info about a new planned test | Reads the Librus calendar (*Terminarz*), this and next month; a new *kartkówka*, *sprawdzian*, *praca klasowa* … gets a text in `payload.tekstTerminarza` (see *Planned tests* below). |
-| Planned test · Text | SMS line template for a new planned test. Default: `%uczen%: %rodzaj% z %przedmiot% – %kiedy% %opis%` |
+| Send info about a new planned test | On by default (also for nodes from before 1.6). Reads the Librus calendar (*Terminarz*), this and next month; a new *kartkówka*, *sprawdzian*, *praca klasowa* … gets a text in `payload.tekstTerminarza` (see *Planned tests* below). |
+| Planned test · Text | SMS line template for a new planned test. Default: `%imie%: %zapowiedziany% %rodzaj% – %przedmiot%, %kiedy% (%zakres%)` |
 | Without Polish letters | Replaces ą→a, ł→l … in all texts, so one SMS holds 160 instead of 70 characters. |
 | Variable | Optional: the last `msg.payload` is also stored in a **global** (readable from any flow) or **flow** context variable, e.g. `global.get("librus_john")`. |
 | Page path | Address of the page (and the vault), e.g. `afya/john` → `http://<node-red>:1880/afya/john`. One path per child. Default: `afya/oceny`. The page is always on. |
@@ -92,22 +92,29 @@ Each child has its own node, page and vault.
 Grade placeholders: `%zapis%` `%ocena%` `%przedmiot%` `%kategoria%` `%komentarz%` `%waga%` `%data%`
 `%nauczyciel%` `%srednia%` `%tablica%` `%semestr%` `%uczen%` `%imie%`.
 Note placeholders: `%tresc%` `%rodzaj%` `%kategoria%` `%nauczyciel%` `%data%` `%uczen%` `%imie%`.
-Planned-test placeholders: `%rodzaj%` `%przedmiot%` `%kiedy%` (e.g. `pt 5.12, lekcja 3`) `%data%` `%dzien%`
-`%lekcja%` `%godzina%` `%opis%` `%nauczyciel%` `%uczen%` `%imie%`.
+Planned-test placeholders: `%zapowiedziany%` (*zapowiedziany / zapowiedziana / zapowiedziane* – agrees with
+`%rodzaj%`, e.g. *zapowiedziana kartkówka*, *zapowiedziany sprawdzian*) `%rodzaj%` `%przedmiot%` `%kiedy%`
+(e.g. `pt 5.12, lekcja 3`) `%zakres%` (what the test covers – the teacher's description) `%data%` `%dzien%`
+`%lekcja%` `%godzina%` `%opis%` (same as `%zakres%`) `%nauczyciel%` `%uczen%` `%imie%`.
 `%uczen%` is the student as Librus shows it, `%imie%` the child's name from the vault.
 
 ### Usage
 
 Every incoming message starts one check. Ready flows: **Menu → Import → Examples → node-red-contrib-afya-librus**:
 
-* **librus-sms** – two children, schedule (Mon–Fri 7–16 every 30 min, 17–21 hourly), new grades and new notes
-  as **separate SMS** (switches on `payload.tekstOceny` and `payload.tekstUwagi`), one function per phone number,
+* **librus-sms** – two children, schedule (Mon–Fri 7–16 every 30 min, 17–21 hourly), new grades, new notes and
+  new planned tests as **separate SMS** (switches **nowa ocena?**, **nowa uwaga?** and **nowy sprawdzian?** on
+  `payload.tekstOceny`, `payload.tekstUwagi` and `payload.tekstTerminarza`), one function per phone number,
   an HTTP SMS gateway with a token header and the full result per child to MQTT,
 * **librus-kalendarz** – the same as librus-sms, but the schedule comes from two AFYA week calendars
   (node-red-contrib-afya-week-calendar ≥ 0.3.1) with a tick: every 45 min Mon–Fri 8–16, every 2 h in the evening and at
   the weekend – paint the hours on the week instead of writing cron; the button on a calendar checks Librus at once,
 * **librus-mqtt** – schedule (7:00–15:00 every 45 min, 15:00–21:00 hourly, no checks at night) and MQTT topics
-  `afya/dane` (retained, full result), `afya/sms/json` and `afya/sms/tekst` (new grade and new note separately).
+  `afya/dane` (retained, full result), `afya/sms/json` and `afya/sms/tekst` (new grade, new note and new planned
+  test separately).
+
+After the import: set the page password in the Librus nodes, the phone numbers and the gateway address in the
+functions, the token and the MQTT broker, deploy, create the vault on the page and click **test SMS**.
 
 In every example a **vault locked?** switch passes a non-empty `payload.tekstSejf` to the SMS path – after a restart
 the parents get one SMS saying which page to open and unlock.
@@ -134,13 +141,13 @@ enough. Set `TZ=Europe/Warsaw` for the schedule.
 
 ### Planned tests and quizzes
 
-With *Send info about a new planned test* the node also reads the Librus calendar (*Terminarz*) – this month and
+With *Send info about a new planned test* (on by default) the node also reads the Librus calendar (*Terminarz*) – this month and
 the next one – and keeps every entry **with a subject from today on**: *kartkówka*, *sprawdzian*, *praca klasowa*,
 test … (days off, teacher absences, substitutions and cancelled lessons are left out). A new entry – or one moved to
-another day – gets a line in `payload.tekstTerminarza`, e.g.
+another day – gets a line in `payload.tekstTerminarza`; with the default template:
 
 ```
-Kowalski Jaś: kartkówka z Matematyka – pt 5.12, lekcja 3 Ułamki zwykłe
+Jaś: zapowiedziana kartkówka – Matematyka, pt 5.12, lekcja 3 (Ułamki zwykłe)
 ```
 
 All upcoming entries are in `payload.terminarz` (nearest first) and on the grades page in the tab **Sprawdziany**.
@@ -265,7 +272,7 @@ Przykładowy SMS:
 ```
 Kowalski Jaś: 4[1](2) z Matematyka (Kartkówka) | oceny: 5(3), 3-(2), +, 4[1](2)
 Kowalski Jaś: uwaga negatywna – Brak zadania domowego (Testowa Anna)
-Kowalski Jaś: kartkówka z Matematyka – pt 5.12, lekcja 3 Ułamki zwykłe
+Jaś: zapowiedziana kartkówka – Matematyka, pt 5.12, lekcja 3 (Ułamki zwykłe)
 ```
 
 Oceny są zapisane jak w dzienniku: `ocena(waga)`. Poprawiona ocena ma postać `po[przed]`,
@@ -321,8 +328,8 @@ węzeł, stronę i sejf.
 | Append all grades of the subject | Do każdej linii o ocenie dopisuje `\| oceny: 5(3), 3-(2), 4[1](2)` (bieżący semestr tego przedmiotu). |
 | Send info about a new note | Czyta stronę „Uwagi”; nowe uwagi dostają tekst w `payload.tekstUwagi`. |
 | New note · Text | Szablon linii SMS o nowej uwadze. Domyślnie: `%uczen%: uwaga %rodzaj% – %tresc% (%nauczyciel%)` |
-| Send info about a new planned test (Zapowiedziany sprawdzian) | Czyta terminarz Librusa – ten i następny miesiąc; nowa *kartkówka*, *sprawdzian*, *praca klasowa* … dostaje tekst w `payload.tekstTerminarza` (opis niżej). |
-| Planned test · Text | Szablon linii SMS o nowym wpisie z terminarza. Domyślnie: `%uczen%: %rodzaj% z %przedmiot% – %kiedy% %opis%` |
+| Send info about a new planned test (Zapowiedziany sprawdzian) | Domyślnie włączone (także w węzłach sprzed 1.6). Czyta terminarz Librusa – ten i następny miesiąc; nowa *kartkówka*, *sprawdzian*, *praca klasowa* … dostaje tekst w `payload.tekstTerminarza` (opis niżej). |
+| Planned test · Text | Szablon linii SMS o nowym wpisie z terminarza. Domyślnie: `%imie%: %zapowiedziany% %rodzaj% – %przedmiot%, %kiedy% (%zakres%)` |
 | Without Polish letters | Zamienia ą→a, ł→l itd. we wszystkich tekstach, więc SMS mieści 160 znaków zamiast 70. |
 | Variable | Opcjonalnie: ostatni `msg.payload` trafia też do zmiennej **global** (dostępna z każdego flow) lub **flow**, np. `global.get("librus_jas")`. |
 | Page path | Adres strony (i sejfu), np. `afya/jas` → `http://<node-red>:1880/afya/jas`. Każde dziecko – osobna ścieżka. Domyślnie: `afya/oceny`. Strona jest zawsze włączona. |
@@ -335,8 +342,10 @@ Pola w szablonie oceny: `%zapis%` `%ocena%` `%przedmiot%` `%kategoria%` `%koment
 
 Pola w szablonie uwagi: `%tresc%` `%rodzaj%` `%kategoria%` `%nauczyciel%` `%data%` `%uczen%` `%imie%`.
 
-Pola w szablonie sprawdzianu: `%rodzaj%` `%przedmiot%` `%kiedy%` (np. `pt 5.12, lekcja 3`) `%data%` `%dzien%`
-`%lekcja%` `%godzina%` `%opis%` `%nauczyciel%` `%uczen%` `%imie%`.
+Pola w szablonie sprawdzianu: `%zapowiedziany%` (*zapowiedziany / zapowiedziana / zapowiedziane* – w rodzaju
+pasującym do `%rodzaj%`, np. *zapowiedziana kartkówka*, *zapowiedziany sprawdzian*) `%rodzaj%` `%przedmiot%`
+`%kiedy%` (np. `pt 5.12, lekcja 3`) `%zakres%` (z czego – opis nauczyciela) `%data%` `%dzien%` `%lekcja%`
+`%godzina%` `%opis%` (to samo co `%zakres%`) `%nauczyciel%` `%uczen%` `%imie%`.
 
 `%uczen%` to uczeń tak, jak pokazuje go Librus, `%imie%` – imię dziecka z sejfu.
 
@@ -345,7 +354,7 @@ Pola w szablonie sprawdzianu: `%rodzaj%` `%przedmiot%` `%kiedy%` (np. `pt 5.12, 
 Każda wiadomość na wejściu uruchamia jedno sprawdzenie. Gotowe flow znajdziesz w
 **Menu → Import → Przykłady → node-red-contrib-afya-librus**:
 
-* **librus-sms**: dwoje dzieci, oceny i uwagi osobnymi SMS-ami przez bramkę HTTP (opis niżej),
+* **librus-sms**: dwoje dzieci, oceny, uwagi i sprawdziany osobnymi SMS-ami przez bramkę HTTP (opis niżej),
 * **librus-kalendarz**: to samo co librus-sms, ale harmonogram dają dwa kalendarze AFYA (node-red-contrib-afya-week-calendar
   ≥ 0.3.1) z tikiem: co 45 min pn–pt 8–16, co 2 h wieczorem i w weekend – godziny malujesz na tygodniu zamiast pisać crona,
   przycisk na kalendarzu sprawdza Librusa od razu,
@@ -360,13 +369,13 @@ jeśli wystarczy jeden SMS.
 
 #### Zapowiedziane kartkówki i sprawdziany
 
-Z opcją *Send info about a new planned test* węzeł czyta też **terminarz** Librusa – bieżący i następny miesiąc –
+Z opcją *Send info about a new planned test* (domyślnie włączona) węzeł czyta też **terminarz** Librusa – bieżący i następny miesiąc –
 i bierze każdy wpis **z przedmiotem od dziś**: *kartkówka*, *sprawdzian*, *praca klasowa*, test … (dni wolne,
 nieobecności nauczycieli, zastępstwa i odwołane lekcje pomija). Nowy wpis – albo przesunięty na inny dzień – dostaje
-linię w `payload.tekstTerminarza`, np.
+linię w `payload.tekstTerminarza`; z domyślnym szablonem:
 
 ```
-Kowalski Jaś: kartkówka z Matematyka – pt 5.12, lekcja 3 Ułamki zwykłe
+Jaś: zapowiedziana kartkówka – Matematyka, pt 5.12, lekcja 3 (Ułamki zwykłe)
 ```
 
 Wszystkie nadchodzące wpisy są w `payload.terminarz` (najbliższe na początku) i na stronie z ocenami w zakładce
@@ -374,13 +383,14 @@ Wszystkie nadchodzące wpisy są w `payload.terminarz` (najbliższe na początku
 tylko to, co jest w Librusie. Gdy terminarza nie da się odczytać (np. Librus zmienił stronę), oceny i uwagi idą
 dalej, a `payload.bladTerminarza` mówi dlaczego.
 
-#### Przykład „librus-sms”: oceny i uwagi osobno
+#### Przykład „librus-sms”: oceny, uwagi i sprawdziany osobno
 
 ![przykładowy flow librus-sms](https://raw.githubusercontent.com/mchuc/node-red-contrib-afya-librus/main/docs/librus-sms.png)
 
-* Każde dziecko ma własny węzeł Librus, a w nim własne szablony oceny i uwagi.
-* **nowa ocena?** / **nowa uwaga?** przepuszczają tylko niepusty `payload.tekstOceny` / `payload.tekstUwagi`,
-  więc ocena i uwaga przychodzą osobnymi SMS-ami.
+* Każde dziecko ma własny węzeł Librus, a w nim własne szablony oceny, uwagi i sprawdzianu.
+* **nowa ocena?** / **nowa uwaga?** / **nowy sprawdzian?** przepuszczają tylko niepusty `payload.tekstOceny` /
+  `payload.tekstUwagi` / `payload.tekstTerminarza`, więc ocena, uwaga i zapowiedziany sprawdzian przychodzą
+  osobnymi SMS-ami.
 * Jedna funkcja = jeden numer telefonu. Podłącz, kto ma dostawać SMS-y którego dziecka.
 * **bramka SMS** to zwykłe zapytanie HTTP z tokenem w nagłówku `X-SMS-Token` – zmień adres i nagłówki na
   takie, jakich wymaga Twoja bramka.
@@ -399,7 +409,7 @@ dalej, a `payload.bladTerminarza` mówi dlaczego.
 * **Jaś**, **Zosia** – każde dziecko ma własny węzeł Librus, własne szablony SMS i stronę z ocenami
   (`afya/jas`, `afya/zosia`).
 * Rodzice – **Kasia** i **Tomek** – dostają SMS-y obojga dzieci, **Jaś** i **Zosia** – tylko swoje.
-* Reszta jak w **librus-sms**: osobne SMS-y o ocenie i o uwadze, bramka HTTP z tokenem w nagłówku,
+* Reszta jak w **librus-sms**: osobne SMS-y o ocenie, uwadze i sprawdzianie, bramka HTTP z tokenem w nagłówku,
   cały wynik każdego dziecka do MQTT (`afya/jas/dane`, `afya/zosia/dane`).
 
 #### Przykład „librus-mqtt”: harmonogram i MQTT
@@ -417,8 +427,8 @@ Tematy MQTT:
 | Temat | Kiedy | Treść |
 |---|---|---|
 | `afya/dane` (retain) | po każdym sprawdzeniu | cały `msg.payload` (`ok`, `nowe`, `oceny`, `tablica`, `uwagi`…) albo `ok:false` z `blad` |
-| `afya/sms/json` | osobno: nowa ocena, nowa uwaga | wariant A: obiekt JSON dla bramki SMS |
-| `afya/sms/tekst` | osobno: nowa ocena, nowa uwaga | wariant B: zwykły tekst SMS |
+| `afya/sms/json` | osobno: nowa ocena, nowa uwaga, nowy sprawdzian | wariant A: obiekt JSON dla bramki SMS |
+| `afya/sms/tekst` | osobno: nowa ocena, nowa uwaga, nowy sprawdzian | wariant B: zwykły tekst SMS |
 
 Wariant A ma postać:
 

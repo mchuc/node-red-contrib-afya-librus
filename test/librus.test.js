@@ -175,7 +175,7 @@ test('średnie: najpierw z kolumn Librusa (Śr.I / Śr.II / Śr.R), reszta wylic
 
 // ------------------------------------------------------------------ terminarz (zapowiedziane sprawdziany)
 
-const { parsujTerminarz, typTerminu } = require('../lib/librus');
+const { parsujTerminarz, typTerminu, zapowiedziany, poleSmsTerminu, DOMYSLNY_SZABLON_TERMINARZA } = require('../lib/librus');
 const { KOMORKI, htmlMiesiaca, trasaTerminarza } = require('./fixtures/terminarz');
 
 test('terminarz: wpisy z przedmiotem – kartkówka, sprawdzian, praca klasowa; reszta pominięta', () => {
@@ -248,4 +248,22 @@ test('terminarz: pobieranie tego i następnego miesiąca, od dziś, po kolei', a
   const bez = await pobierzOceny('rodzic', 'tajne', { fetch, dzis });
   assert.equal(bez.terminarz, null);
   assert.equal(zapytania.length, 2);
+});
+
+test('terminarz: „zapowiedziany” zgodnie z rodzajem i domyślny tekst SMS', () => {
+  assert.equal(zapowiedziany('sprawdzian'), 'zapowiedziany');
+  assert.equal(zapowiedziany('Test'), 'zapowiedziany');
+  assert.equal(zapowiedziany('kartkówka'), 'zapowiedziana');
+  assert.equal(zapowiedziany('praca klasowa'), 'zapowiedziana');
+  assert.equal(zapowiedziany('odpowiedź ustna'), 'zapowiedziana');
+  assert.equal(zapowiedziany('kolokwium'), 'zapowiedziane');
+  const [w] = parsujTerminarz(htmlMiesiaca(2026, 12, { 4: [KOMORKI.kartkowka()] }), 2026, 12);
+  assert.equal(
+    tekstSms(DOMYSLNY_SZABLON_TERMINARZA, poleSmsTerminu(w), 'Kowalski Jaś', false, 'Jaś'),
+    'Jaś: zapowiedziana kartkówka – Matematyka, pt 4.12, lekcja 3 (Ułamki zwykłe)',
+  );
+  assert.equal(
+    tekstSms(DOMYSLNY_SZABLON_TERMINARZA, poleSmsTerminu(w), 'Kowalski Jaś', true, 'Jaś'),
+    'Jas: zapowiedziana kartkowka – Matematyka, pt 4.12, lekcja 3 (Ulamki zwykle)',
+  );
 });
