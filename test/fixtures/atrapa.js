@@ -1,6 +1,7 @@
 'use strict';
 // Atrapa serwerów Librusa do testów (bez sieci).
 const assert = require('node:assert/strict');
+const { trasaTerminarza } = require('./terminarz');
 const fs = require('fs');
 const path = require('path');
 
@@ -20,7 +21,7 @@ const HTML_UWAGI = `<html><body><h2 class="inside">Uwagi</h2>
   <tfoot><tr><td colspan="5">&nbsp;</td></tr></tfoot>
 </table></body></html>`;
 
-function atrapaLibrusa({ haslo = 'tajne', przerwa = false } = {}) {
+function atrapaLibrusa({ haslo = 'tajne', przerwa = false, terminarz = null } = {}) {
   const log = [];
   const fetch = async (url, opcje = {}) => {
     const u = new URL(url);
@@ -65,6 +66,10 @@ function atrapaLibrusa({ haslo = 'tajne', przerwa = false } = {}) {
     }
     if (u.pathname === '/informacja') return odp(200, HTML_INFO);
     if (u.pathname === '/uwagi') return odp(200, HTML_UWAGI);
+    if (u.pathname === '/terminarz/' && opcje.method === 'POST') {
+      assert.match(cookie, /DZIENNIKSID=L01~sesja/);
+      return odp(200, (terminarz || trasaTerminarza([]))(opcje.body));
+    }
     return odp(404, 'nie ma');
   };
   return { fetch, log };

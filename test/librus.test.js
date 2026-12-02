@@ -172,3 +172,80 @@ test('średnie: najpierw z kolumn Librusa (Śr.I / Śr.II / Śr.R), reszta wylic
   // bez średnich w Librusie – wszystko wyliczone, rok: (5*3 + 2.75*2 + 4*2 + 4.5*1) / 8 = 4.13
   assert.deepEqual(scalSrednie(parsujOceny(HTML_OCENY)).Matematyka, { 1: 4.07, 2: 4.5, R: 4.13 });
 });
+
+// ------------------------------------------------------------------ terminarz (zapowiedziane sprawdziany)
+
+const { parsujTerminarz, typTerminu } = require('../lib/librus');
+const { KOMORKI, htmlMiesiaca, trasaTerminarza } = require('./fixtures/terminarz');
+
+test('terminarz: wpisy z przedmiotem – kartkówka, sprawdzian, praca klasowa; reszta pominięta', () => {
+  const html = htmlMiesiaca(2026, 12, {
+    4: [KOMORKI.kartkowka(), KOMORKI.online(), KOMORKI.zastepstwo()],
+    7: [KOMORKI.sprawdzian()],
+    8: [KOMORKI.wolne(), KOMORKI.nieobecnosc()],
+    10: [KOMORKI.praca()],
+  });
+  const wpisy = parsujTerminarz(html, 2026, 12);
+  assert.deepEqual(
+    wpisy.map((w) => `${w.data} ${w.przedmiot}: ${w.rodzaj} (${w.typ})`),
+    [
+      '2026-12-04 Matematyka: kartkówka (kartkowka)',
+      '2026-12-07 Fizyka: sprawdzian (sprawdzian)',
+      '2026-12-10 Język polski: praca klasowa (sprawdzian)',
+    ],
+  );
+  const [kartkowka, sprawdzian, praca] = wpisy;
+  assert.equal(kartkowka.id, '9001:2026-12-04');
+  assert.equal(kartkowka.lekcja, 3);
+  assert.equal(kartkowka.dzien, 'pt');
+  assert.equal(kartkowka.kiedy, 'pt 4.12, lekcja 3');
+  assert.equal(kartkowka.nauczyciel, 'Testowa Anna');
+  assert.equal(kartkowka.opis, 'Ułamki zwykłe');
+  assert.equal(kartkowka.dodano, '2026-11-25 14:02:11');
+  assert.equal(kartkowka.link, 'https://synergia.librus.pl/terminarz/szczegoly/9001');
+  assert.equal(sprawdzian.opis, 'Dział 2 – ruch\nPrzynieść kalkulator');
+  assert.equal(sprawdzian.kiedy, 'pn 7.12, lekcja 2');
+  assert.equal(praca.lekcja, null);
+  assert.equal(praca.godzina, '10:00');
+  assert.equal(praca.kiedy, 'cz 10.12, 10:00');
+});
+
+test('terminarz: miesiąc z formularza strony; brak siatki dni = czytelny błąd', () => {
+  // Librus pokazał styczeń, choć prosiliśmy o grudzień – daty wg strony
+  const wpisy = parsujTerminarz(htmlMiesiaca(2027, 1, { 5: [KOMORKI.kartkowka()] }), 2026, 12);
+  assert.equal(wpisy[0].data, '2027-01-05');
+  assert.throws(() => parsujTerminarz('<html><body>coś innego</body></html>', 2026, 12), /nie znaleziono terminarza/);
+  assert.throws(() => parsujTerminarz('<h2 class="inside">Brak dostępu</h2>', 2026, 12), /brak dostępu/);
+});
+
+test('terminarz: typ wpisu', () => {
+  assert.equal(typTerminu('Kartkówka'), 'kartkowka');
+  assert.equal(typTerminu('praca klasowa'), 'sprawdzian');
+  assert.equal(typTerminu('test'), 'sprawdzian');
+  assert.equal(typTerminu('wycieczka'), 'inne');
+});
+
+test('terminarz: pobieranie tego i następnego miesiąca, od dziś, po kolei', async () => {
+  const dzis = new Date(2026, 11, 30, 9); // 30 grudnia – drugi miesiąc to już styczeń następnego roku
+  const zapytania = [];
+  const trasa = trasaTerminarza(
+    [
+      [-2, KOMORKI.sprawdzian(9100)], // już było – pominięte
+      [0, KOMORKI.kartkowka(9101)], // dziś
+      [6, KOMORKI.praca(9102)], // 5 stycznia
+      [3, KOMORKI.kartkowka(9103)], // 2 stycznia
+    ],
+    dzis,
+  );
+  const { fetch } = atrapaLibrusa({ terminarz: (body) => (zapytania.push(body), trasa(body)) });
+  const wynik = await pobierzOceny('rodzic', 'tajne', { fetch, terminarz: true, dzis });
+  assert.deepEqual(zapytania, ['rok=2026&miesiac=12', 'rok=2027&miesiac=01']);
+  assert.deepEqual(
+    wynik.terminarz.map((w) => `${w.data} ${w.przedmiot}`),
+    ['2026-12-30 Matematyka', '2027-01-02 Matematyka', '2027-01-05 Język polski'],
+  );
+  // bez opcji – terminarza nie czytamy
+  const bez = await pobierzOceny('rodzic', 'tajne', { fetch, dzis });
+  assert.equal(bez.terminarz, null);
+  assert.equal(zapytania.length, 2);
+});

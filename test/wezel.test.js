@@ -314,3 +314,77 @@ test('węzeł: imię dziecka z sejfu – %imie% w SMS, payload.imie, nagłówek 
 });
 
 test.after(() => _otwarte.clear());
+
+test('węzeł: zapowiedziane kartkówki i sprawdziany z terminarza – cichy pierwszy odczyt, potem nowe, przesunięte, msg.test', async (t) => {
+  const { KOMORKI, trasaTerminarza } = require('./fixtures/terminarz');
+  const prawdziwyFetch = globalThis.fetch;
+  t.after(() => (globalThis.fetch = prawdziwyFetch));
+  const ustaw = (wpisy, opcje = {}) => (globalThis.fetch = atrapaLibrusa({ terminarz: trasaTerminarza(wpisy), ...opcje }).fetch);
+
+  ustaw([[1, KOMORKI.kartkowka(9201)], [8, KOMORKI.sprawdzian(9202)]]);
+  const { node, userDir, sejf } = await uruchomWezel({ config: { terminarz: true, oceny: false } });
+
+  // 1) pierwszy odczyt – wszystko zapamiętane, bez SMS-a
+  let msg = await node.wyslij({});
+  assert.deepEqual(msg.payload.terminarz.map((w) => w.przedmiot), ['Matematyka', 'Fizyka']);
+  assert.deepEqual(msg.payload.noweTerminy, []);
+  assert.equal(msg.payload.tekstTerminarza, '');
+  // terminarz jest w zaszyfrowanym stanie (dla strony)
+  const zapis = JSON.parse(sejf.czytajZaszyfrowany(path.join(userDir, 'afya-librus', 'n1-stan.enc')));
+  assert.equal(zapis.ostatni.dane.terminarz.length, 2);
+  assert.equal(zapis.widzianeTerminy.length, 2);
+
+  // 2) nowa praca klasowa za 3 dni
+  ustaw([[1, KOMORKI.kartkowka(9201)], [3, KOMORKI.praca(9203)], [8, KOMORKI.sprawdzian(9202)]]);
+  msg = await node.wyslij({});
+  assert.equal(msg.payload.noweTerminy.length, 1);
+  const praca = msg.payload.noweTerminy[0];
+  assert.equal(praca.rodzaj, 'praca klasowa');
+  assert.equal(msg.payload.tekstTerminarza, `Kowalski Jaś: praca klasowa z Język polski – ${praca.kiedy}`);
+  assert.equal(msg.payload.tekst, msg.payload.tekstTerminarza);
+  assert.match(node.statusy.at(-1).text, /tests: 1/);
+
+  // 3) kartkówka przesunięta na inny dzień – to też nowa informacja
+  ustaw([[2, KOMORKI.kartkowka(9201)], [3, KOMORKI.praca(9203)], [8, KOMORKI.sprawdzian(9202)]]);
+  msg = await node.wyslij({});
+  assert.deepEqual(msg.payload.noweTerminy.map((w) => w.przedmiot), ['Matematyka']);
+
+  // 4) nic nowego; msg.test podaje najbliższy wpis
+  msg = await node.wyslij({});
+  assert.deepEqual(msg.payload.noweTerminy, []);
+  msg = await node.wyslij({ test: true });
+  assert.equal(msg.payload.noweTerminy[0].przedmiot, 'Matematyka');
+  assert.match(msg.payload.tekstTerminarza, /^Kowalski Jaś: kartkówka z Matematyka – .+, lekcja 3 Ułamki zwykłe$/);
+
+  // 5) terminarz chwilowo nie działa – oceny idą dalej, pamięć terminarza zostaje, na stronie poprzedni terminarz
+  const atrapa = atrapaLibrusa().fetch;
+  globalThis.fetch = async (url, o) => (new URL(url).pathname === '/terminarz/' ? new Response('<html>przerwa</html>') : atrapa(url, o));
+  msg = await node.wyslij({});
+  assert.equal(msg.payload.ok, true);
+  assert.match(msg.payload.bladTerminarza, /nie znaleziono terminarza/);
+  assert.equal(msg.payload.terminarz, undefined);
+  assert.ok(node.ostrzezenia.some((w) => /terminarz/.test(w)));
+  const poBledzie = JSON.parse(sejf.czytajZaszyfrowany(path.join(userDir, 'afya-librus', 'n1-stan.enc')));
+  assert.equal(poBledzie.widzianeTerminy.length, 3);
+  assert.equal(poBledzie.ostatni.dane.terminarz.length, 3);
+});
+
+test('węzeł: terminarz włączony później (oceny już zapamiętane) – pierwszy odczyt terminarza też cichy', async (t) => {
+  const { KOMORKI, trasaTerminarza } = require('./fixtures/terminarz');
+  const prawdziwyFetch = globalThis.fetch;
+  t.after(() => (globalThis.fetch = prawdziwyFetch));
+  globalThis.fetch = atrapaLibrusa({ terminarz: trasaTerminarza([[1, KOMORKI.kartkowka()], [4, KOMORKI.sprawdzian()]]) }).fetch;
+  const { node, userDir, sejf } = await uruchomWezel({ config: { terminarz: true } });
+  await node.wyslij({});
+  // stan jak z wersji bez terminarza: są widziane oceny, nie ma widzianych wpisów terminarza
+  const plik = path.join(userDir, 'afya-librus', 'n1-stan.enc');
+  const stan = JSON.parse(sejf.czytajZaszyfrowany(plik));
+  delete stan.widzianeTerminy;
+  sejf.zapiszZaszyfrowany(plik, JSON.stringify(stan));
+
+  const msg = await node.wyslij({});
+  assert.equal(msg.payload.pierwszyOdczyt, false);
+  assert.equal(msg.payload.terminarz.length, 2);
+  assert.deepEqual(msg.payload.noweTerminy, []);
+  assert.equal(msg.payload.tekstTerminarza, '');
+});

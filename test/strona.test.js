@@ -47,7 +47,7 @@ const ciastko = (odp) => odp.naglowki['Set-Cookie'].split(';')[0];
 
 test('ścieżka strony: normalizacja i walidacja', () => {
   assert.equal(normalizujSciezke('librus/jas/'), '/librus/jas');
-  assert.equal(normalizujSciezke('/Librus-Ola_2'), '/Librus-Ola_2');
+  assert.equal(normalizujSciezke('/Librus-Zosia_2'), '/Librus-Zosia_2');
   for (const zla of ['', '/', '../x', 'a b', 'a//b', 'oceny?x=1']) assert.equal(normalizujSciezke(zla), null, zla);
 });
 
@@ -126,17 +126,17 @@ test('strona: średnia z Librusa ma pierwszeństwo, dane są escapowane', () => 
 test('dwoje dzieci: osobne strony; ta sama ścieżka w dwóch węzłach jest odrzucana', async () => {
   const RED = { httpNode: serwer() };
   const jas = zarejestrujStrone(RED, wezel('a'), { sciezka: '/librus/jas', haslo: 'h1', tytul: 'Jaś', stan: () => ({}) });
-  const ola = zarejestrujStrone(RED, wezel('b'), { sciezka: '/librus/ola', haslo: 'h2', tytul: 'Ola', stan: () => ({}) });
+  const zosia = zarejestrujStrone(RED, wezel('b'), { sciezka: '/librus/zosia', haslo: 'h2', tytul: 'Zosia', stan: () => ({}) });
   assert.throws(
     () => zarejestrujStrone(RED, wezel('c'), { sciezka: '/librus/jas', haslo: 'h3', tytul: 'X', stan: () => ({}) }),
     /already used/,
   );
-  // hasło Oli nie otwiera strony Jasia
-  const odp = await zadanie(RED.httpNode, 'post', '/librus/ola', { body: { haslo: 'h2' } });
-  const jasZCiastkiemOli = await zadanie(RED.httpNode, 'get', '/librus/jas', { cookie: ciastko(odp) });
-  assert.match(jasZCiastkiemOli.body, /type="password"/);
+  // hasło Zosi nie otwiera strony Jasia
+  const odp = await zadanie(RED.httpNode, 'post', '/librus/zosia', { body: { haslo: 'h2' } });
+  const jasZCiastkiemZosi = await zadanie(RED.httpNode, 'get', '/librus/jas', { cookie: ciastko(odp) });
+  assert.match(jasZCiastkiemZosi.body, /type="password"/);
   jas();
-  ola();
+  zosia();
   assert.equal(RED.httpNode._router.stack.length, 0);
   // po zamknięciu ścieżka znów wolna (redeploy)
   zarejestrujStrone(RED, wezel('c'), { sciezka: '/librus/jas', haslo: 'h3', tytul: 'X', stan: () => ({}) })();
@@ -421,4 +421,32 @@ test('strona: który okres otwiera się sam – okres 2 po pierwszej ocenie z ok
   assert.match(stronaOcen({ dane: poKlasyfikacji, czas }), /id="o2" checked/);
   // są oceny z okresu 2 – okres 2
   assert.match(stronaOcen({ dane: d, czas }), /id="o2" checked/);
+});
+
+test('strona: zapowiedziane kartkówki i sprawdziany w zakładce „Sprawdziany” – od dziś, kolor wg typu; bez terminarza – bez zakładki', () => {
+  const d = dane();
+  assert.doesNotMatch(stronaOcen({ dane: d, czas: '2026-11-25T09:45:00.000Z' }), /for="oS"/);
+  const dzien = (przesuniecie) => {
+    const t = new Date();
+    t.setDate(t.getDate() + przesuniecie);
+    return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+  };
+  d.terminarz = [
+    { id: 'x', data: dzien(-1), kiedy: 'wczoraj', przedmiot: 'Historia', rodzaj: 'sprawdzian', typ: 'sprawdzian', lekcja: 1 },
+    { id: 'a', data: dzien(1), kiedy: 'pt 5.12, lekcja 3', przedmiot: 'Matematyka', rodzaj: 'kartkówka', typ: 'kartkowka', lekcja: 3, opis: 'Ułamki <zwykłe>', nauczyciel: 'Testowa Anna' },
+    { id: 'b', data: dzien(4), kiedy: 'pn 8.12', przedmiot: 'Fizyka', rodzaj: 'sprawdzian', typ: 'sprawdzian', lekcja: null, godzina: '10:00' },
+    { id: 'c', data: dzien(9), kiedy: 'sb 13.12', przedmiot: 'Biologia', rodzaj: 'projekt', typ: 'inne', lekcja: null },
+  ];
+  const html = stronaOcen({ dane: d, czas: '2026-11-25T09:45:00.000Z' });
+  assert.match(html, /<label for="oS">Sprawdziany<span class="ile">3<\/span><\/label>/);
+  const sp = html.slice(html.indexOf('<section class="okres kS">'));
+  assert.doesNotMatch(sp, /Historia/, 'miniony wpis znika');
+  assert.match(
+    sp,
+    /<div class="u u-k"><div><div class="u-g"><b>pt 5\.12<\/b><span class="za">jutro<\/span><span>lekcja 3<\/span><span class="u-r v-c">kartkówka<\/span><i>Testowa Anna<\/i><\/div><div class="u-t"><b>Matematyka<\/b> – Ułamki &lt;zwykłe&gt;<\/div>/,
+  );
+  assert.match(sp, /<div class="u u-n">[\s\S]*za 4 dni[\s\S]*<span>10:00<\/span><span class="u-r v-d">sprawdzian<\/span>/);
+  assert.match(sp, /<div class="u u-x">[\s\S]*Biologia/);
+  d.terminarz = [];
+  assert.match(stronaOcen({ dane: d, czas: '2026-11-25T09:45:00.000Z' }), /Brak zapowiedzianych kartkówek i sprawdzianów\./);
 });

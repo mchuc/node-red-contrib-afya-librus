@@ -35,6 +35,7 @@
     const plainKey = (v) => String(v || '').replace(/^#:\(\S+?\)::/, '');
     const DEFAULT_GRADE = '%uczen%: %zapis% z %przedmiot% (%kategoria%) %komentarz%';
     const DEFAULT_NOTE = '%uczen%: uwaga %rodzaj% – %tresc% (%nauczyciel%)';
+    const DEFAULT_TEST = '%uczen%: %rodzaj% z %przedmiot% – %kiedy% %opis%';
     const esc = (v) => $('<span>').text(v).html();
     const TEXTS = {
       en: {
@@ -51,8 +52,12 @@
         secGrade: 'New grade', sendGrade: 'Send info about a new grade', text: 'Text',
         appendAll: 'Append all grades of the subject, e.g. <code>| oceny: 5(1), 6(3), 4[1](2)</code>', output: 'output',
         secNote: 'New note', sendNote: 'Send info about a new note (<i>uwaga</i>)',
+        secTest: 'Planned test', sendTest: 'Send info about a new planned test or quiz (<i>kartkówka, sprawdzian</i>)',
+        testHint: 'Read from the Librus calendar (<i>Terminarz</i>), this and next month: every entry with a subject from ' +
+          'today on – <i>kartkówka, sprawdzian, praca klasowa</i> …; a test moved to another day is reported again. ' +
+          '<code>%kiedy%</code> = e.g. <code>pt 5.12, lekcja 3</code>.',
         bezPl: 'Without Polish letters (160 instead of 70 characters per SMS)',
-        bothHint: 'Both texts together, one line each: <code>payload.tekst</code> – empty when nothing is new.',
+        bothHint: 'All texts together, one line each: <code>payload.tekst</code> – empty when nothing is new.',
         secPage: 'Grades page (and the vault)',
         pageTitle: 'Page title', pageTitlePh: "e.g. John's grades (empty = child's name from the vault)", pagePath: 'Page path',
         pathHint: 'One path per child, e.g. <code>afya/john</code> and <code>afya/anna</code>. Address:',
@@ -68,7 +73,9 @@
         sNoGrade: 'New grades: <b>no info</b> (still listed in <code>payload.nowe</code>).',
         sNote: '<b>New note</b> → <code>payload.tekstUwagi</code>:',
         sNoNote: 'New notes: <b>no info</b> (notes are not read).',
-        sBoth: 'Both together: <code>payload.tekst</code>.', sBezPl: 'Polish letters are replaced (ą → a …).',
+        sTest: '<b>New planned test</b> → <code>payload.tekstTerminarza</code>:',
+        sNoTest: 'Planned tests: <b>no info</b> (the calendar is not read).',
+        sBoth: 'All together: <code>payload.tekst</code>.', sBezPl: 'Polish letters are replaced (ą → a …).',
         sPage: 'Grades page:', sPwToken: 'password, or the link with the token', sPw: 'password',
         sToken: 'only the link with the token', sOff: '<b>off until a password or token is set – no vault, no Librus</b>',
         sVar: 'Last result is also stored in {v}.', sNoVar: 'Last result is not stored in a context variable.',
@@ -87,11 +94,15 @@
         secGrade: 'Nowa ocena', sendGrade: 'Wysyłaj info o nowej ocenie', text: 'Tekst',
         appendAll: 'Dopisz wszystkie oceny z przedmiotu, np. <code>| oceny: 5(1), 6(3), 4[1](2)</code>', output: 'wyjście',
         secNote: 'Nowa uwaga', sendNote: 'Wysyłaj info o nowej uwadze',
+        secTest: 'Zapowiedziany sprawdzian', sendTest: 'Wysyłaj info o nowej zapowiedzianej kartkówce lub sprawdzianie',
+        testHint: 'Z terminarza Librusa, ten i następny miesiąc: każdy wpis z przedmiotem od dziś – <i>kartkówka, ' +
+          'sprawdzian, praca klasowa</i> …; przesunięty na inny dzień przychodzi jeszcze raz. ' +
+          '<code>%kiedy%</code> = np. <code>pt 5.12, lekcja 3</code>.',
         bezPl: 'Bez polskich znaków (160 zamiast 70 znaków w jednym SMS-ie)',
-        bothHint: 'Oba teksty razem, każdy w osobnej linii: <code>payload.tekst</code> – pusty, gdy nic nowego.',
+        bothHint: 'Wszystkie teksty razem, każdy w osobnej linii: <code>payload.tekst</code> – pusty, gdy nic nowego.',
         secPage: 'Strona z ocenami (i sejf)',
         pageTitle: 'Tytuł strony', pageTitlePh: 'np. Oceny Jasia (puste = imię dziecka z sejfu)', pagePath: 'Ścieżka strony',
-        pathHint: 'Każde dziecko – osobna ścieżka, np. <code>afya/jas</code> i <code>afya/ola</code>. Adres:',
+        pathHint: 'Każde dziecko – osobna ścieżka, np. <code>afya/jas</code> i <code>afya/zosia</code>. Adres:',
         afterDeploy: '(działa po wdrożeniu)', pagePassword: 'Hasło strony',
         pwHint: 'Formularz logowania, potem przeglądarka pamięta logowanie przez 30 dni. Zapisywane jako dane uwierzytelniające Node-RED.',
         token: 'Token dostępu', tokenPh: 'opcjonalnie – link bez logowania', generate: 'Generuj', copy: 'Kopiuj',
@@ -104,7 +115,9 @@
         sNoGrade: 'Nowe oceny: <b>bez informacji</b> (nadal są w <code>payload.nowe</code>).',
         sNote: '<b>Nowa uwaga</b> → <code>payload.tekstUwagi</code>:',
         sNoNote: 'Nowe uwagi: <b>bez informacji</b> (uwagi nie są czytane).',
-        sBoth: 'Oba razem: <code>payload.tekst</code>.', sBezPl: 'Polskie znaki są zamieniane (ą → a …).',
+        sTest: '<b>Nowa kartkówka / sprawdzian</b> → <code>payload.tekstTerminarza</code>:',
+        sNoTest: 'Zapowiedziane sprawdziany: <b>bez informacji</b> (terminarz nie jest czytany).',
+        sBoth: 'Wszystkie razem: <code>payload.tekst</code>.', sBezPl: 'Polskie znaki są zamieniane (ą → a …).',
         sPage: 'Strona z ocenami:', sPwToken: 'hasło albo link z tokenem', sPw: 'hasło',
         sToken: 'tylko link z tokenem', sOff: '<b>wyłączona, dopóki nie ustawisz hasła lub tokenu – bez niej nie ma sejfu ani Librusa</b>',
         sVar: 'Ostatni wynik trafia też do {v}.', sNoVar: 'Ostatni wynik nie jest zapisywany w zmiennej kontekstu.',
@@ -154,7 +167,7 @@
       inputs: 1,
       outputs: 1,
       inputLabels: 'check now (e.g. inject every 1 h); msg.test = true',
-      outputLabels: 'msg.payload = { ok, nowe, tekst, tekstOceny, tekstUwagi, oceny, … }',
+      outputLabels: 'msg.payload = { ok, nowe, tekst, tekstOceny, tekstUwagi, tekstTerminarza, oceny, … }',
       defaults: {
         name: { value: '' },
         lang: { value: 'auto' },
@@ -164,6 +177,8 @@
         zTablica: { value: false },
         uwagi: { value: false },
         szablonUwagi: { value: '' },
+        terminarz: { value: false },
+        szablonTerminarza: { value: '' },
         variableName: { value: '', required: false },
         scope: { value: 'global' },
         przypomnienieSejfu: { value: 'raz' },
@@ -205,6 +220,11 @@
         $('#node-input-uwagi')
           .on('change', function () {
             $('.afya-librus-notes').toggle(this.checked);
+          })
+          .trigger('change');
+        $('#node-input-terminarz')
+          .on('change', function () {
+            $('.afya-librus-tests').toggle(this.checked);
           })
           .trigger('change');
 
@@ -255,6 +275,11 @@
           } else {
             text += '<br>' + T('sNoNote');
           }
+          if ($('#node-input-terminarz').is(':checked')) {
+            text += '<br>' + T('sTest') + '<br><code>' + esc($('#node-input-szablonTerminarza').val() || DEFAULT_TEST) + '</code>';
+          } else {
+            text += '<br>' + T('sNoTest');
+          }
           text += '<br>' + T('sBoth');
           if ($('#node-input-bezPl').is(':checked')) text += '<br>' + T('sBezPl');
           const zHaslem = !!$('#node-input-hasloStrony').val();
@@ -267,8 +292,8 @@
             : T('sNoVar'));
           $('#afya-librus-summary').html(text);
         };
-        $('#node-input-szablon, #node-input-szablonUwagi').on('change keyup', summary);
-        $('#node-input-oceny, #node-input-zTablica, #node-input-uwagi, #node-input-bezPl').on('change', summary);
+        $('#node-input-szablon, #node-input-szablonUwagi, #node-input-szablonTerminarza').on('change keyup', summary);
+        $('#node-input-oceny, #node-input-zTablica, #node-input-uwagi, #node-input-terminarz, #node-input-bezPl').on('change', summary);
         $('#node-input-sciezka, #node-input-tokenStrony, #node-input-hasloStrony').on('change keyup', summary);
         variable.on('change', summary);
         $('#node-input-lang').on('change', function () {
@@ -341,12 +366,28 @@
       <code>%data%</code> <code>%uczen%</code> <code>%imie%</code> · <span data-t="output">output</span>: <code>payload.tekstUwagi</code>
     </div>
 
+    <div class="afya-section"><i class="fa fa-calendar-check-o"></i> <span data-t="secTest">Planned test</span></div>
+    <div class="afya-check">
+      <input type="checkbox" id="node-input-terminarz">
+      <label for="node-input-terminarz" data-t="sendTest">Send info about a new planned test or quiz (<i>kartkówka, sprawdzian</i>)</label>
+    </div>
+    <div class="form-row afya-librus-tests">
+      <label for="node-input-szablonTerminarza"><i class="fa fa-commenting"></i> <span data-t="text">Text</span></label>
+      <input type="text" id="node-input-szablonTerminarza" placeholder="%uczen%: %rodzaj% z %przedmiot% – %kiedy% %opis%" style="width: 65%;">
+    </div>
+    <div class="afya-hint afya-librus-tests" data-t="testHint"></div>
+    <div class="afya-hint afya-librus-tests">
+      <code>%rodzaj%</code> <code>%przedmiot%</code> <code>%kiedy%</code> <code>%data%</code> <code>%dzien%</code>
+      <code>%lekcja%</code> <code>%godzina%</code> <code>%opis%</code> <code>%nauczyciel%</code>
+      <code>%uczen%</code> <code>%imie%</code> · <span data-t="output">output</span>: <code>payload.tekstTerminarza</code>
+    </div>
+
     <div class="afya-section"><i class="fa fa-mobile"></i> SMS</div>
     <div class="afya-check">
       <input type="checkbox" id="node-input-bezPl">
       <label for="node-input-bezPl" data-t="bezPl">Without Polish letters (160 instead of 70 characters per SMS)</label>
     </div>
-    <div class="afya-hint" data-t="bothHint">Both texts together, one line each: <code>payload.tekst</code> – empty when nothing is new.</div>
+    <div class="afya-hint" data-t="bothHint">All texts together, one line each: <code>payload.tekst</code> – empty when nothing is new.</div>
 
     <div class="afya-section"><i class="fa fa-table"></i> <span data-t="secPage">Grades page (and the vault)</span></div>
     <div class="form-row">
@@ -406,8 +447,8 @@
   <p>Every message starts one check – connect an <i>inject</i> repeated every hour.</p>
   <dl class="message-properties">
     <dt class="optional">test <span class="property-type">boolean</span></dt>
-    <dd><code>true</code> – when nothing is new, the latest grade (and note) is reported as new, to test the SMS path
-      (only the kinds that are switched on).</dd>
+    <dd><code>true</code> – when nothing is new, the latest grade (and note, and the nearest planned test) is reported as
+      new, to test the SMS path (only the kinds that are switched on).</dd>
   </dl>
 
   <h3>Outputs</h3>
@@ -423,8 +464,11 @@
     <dt>payload.tekstUwagi <span class="property-type">string</span></dt>
     <dd>Ready SMS text about new notes (template <i>New note</i>), one line per note; empty when nothing is new
       or <i>Send info about a new note</i> is off.</dd>
+    <dt>payload.tekstTerminarza <span class="property-type">string</span></dt>
+    <dd>Ready SMS text about new planned tests and quizzes from the Librus calendar (template <i>Planned test</i>),
+      one line per entry; empty when nothing is new or <i>Send info about a new planned test</i> is off.</dd>
     <dt>payload.tekst <span class="property-type">string</span></dt>
-    <dd>Both texts together (grades first, then notes); empty when nothing is new.</dd>
+    <dd>All texts together (grades, notes, planned tests); empty when nothing is new.</dd>
     <dt>payload.oceny <span class="property-type">array</span></dt>
     <dd>All grades: <code>przedmiot, ocena, zapis, wartosc, kategoria, komentarz, data, nauczyciel, waga, liczy,
       semestr, typ, link, id</code>. <code>typ</code>: <code>biezaca</code> (regular) or <code>koncowa</code>
@@ -440,6 +484,12 @@
     <dd>Only the averages Librus itself shows (columns Śr.I / Śr.II / Śr.R).</dd>
     <dt class="optional">payload.uwagi, payload.noweUwagi <span class="property-type">array</span></dt>
     <dd>Only with <i>Send info about a new note</i>: <code>tresc, data, nauczyciel, rodzaj, kategoria, id</code>.</dd>
+    <dt class="optional">payload.terminarz, payload.noweTerminy <span class="property-type">array</span></dt>
+    <dd>Only with <i>Send info about a new planned test</i>: entries with a subject from today to the end of next month,
+      in date order – <code>data, dzien, kiedy, przedmiot, rodzaj, typ, lekcja, godzina, opis, nauczyciel, dodano, link,
+      id</code>; <code>typ</code>: <code>kartkowka</code>, <code>sprawdzian</code> (also <i>praca klasowa</i>, test) or
+      <code>inne</code>. When the calendar cannot be read, grades still go on and <code>payload.bladTerminarza</code>
+      says why.</dd>
     <dt>payload.uczen, payload.klasa <span class="property-type">string</span></dt>
     <dd>Student (as in Librus) and class.</dd>
     <dt>payload.imie <span class="property-type">string</span></dt>
@@ -455,7 +505,8 @@
   <p>The node always serves a page (it also holds the vault) at
     <code>http://&lt;node-red&gt;:1880/&lt;page path&gt;</code> (under <code>httpNodeRoot</code>): student and class,
     subjects in alphabetical order, the weighted average right after the subject name and the grades in month columns –
-    hover or tap a grade to see its date, category, weight and teacher. Tabs: term 1, term 2, whole year and – when notes are read – <i>Uwagi</i> (teacher notes, newest first).
+    hover or tap a grade to see its date, category, weight and teacher. Tabs: term 1, term 2, whole year and – when notes are read – <i>Uwagi</i> (teacher notes, newest first);
+    when the calendar is read – <i>Sprawdziany</i> (planned tests and quizzes from today on).
     The average is taken from Librus (columns Śr.I / Śr.II / Śr.R); when the school hides it, it is calculated
     from the Librus weights and marked with <code>*</code>.</p>
   <p>Access: the <i>page password</i> (login form, session cookie for 30 days) and/or the <i>access token</i> –
@@ -468,17 +519,18 @@
   <h3>Details</h3>
   <p>Seen grades are saved (encrypted) in <code>~/.node-red/afya-librus/</code>, so a restart does not cause duplicate SMS.
     Pass only a non-empty text to the SMS gateway: <code>payload.tekstOceny</code> for grades and
-    <code>payload.tekstUwagi</code> for notes – a <i>switch</i> (“is not empty”) for each, so they go as separate SMS
-    (also to different people). <code>payload.tekst</code> holds both together.
+    <code>payload.tekstUwagi</code> for notes, <code>payload.tekstTerminarza</code> for planned tests – a <i>switch</i>
+    (“is not empty”) for each, so they go as separate SMS (also to different people). <code>payload.tekst</code> holds
+    all of them together.
     With a <i>variable</i> set, the last <code>msg.payload</code> is also kept in a <b>global</b> or <b>flow</b>
     context variable.</p>
   <p>Ready flows: <b>Menu → Import → Examples → node-red-contrib-afya-librus</b>.</p>
 
   <h3>Polski</h3>
-  <p>Loguje się do Librusa Synergia, czyta oceny (opcjonalnie uwagi) i podaje, co nowego i za co. Gotowy tekst
-    SMS: oceny w <code>payload.tekstOceny</code>, uwagi w <code>payload.tekstUwagi</code>, oba razem w
-    <code>payload.tekst</code> (puste, gdy nic nowego). Checkboxy <i>Send info about a new grade</i> i
-    <i>Send info about a new note</i> włączają każdy z tekstów. <code>msg.test = true</code> – test SMS.
+  <p>Loguje się do Librusa Synergia, czyta oceny (opcjonalnie uwagi i zapowiedziane sprawdziany z terminarza) i podaje,
+    co nowego i za co. Gotowy tekst SMS: oceny w <code>payload.tekstOceny</code>, uwagi w <code>payload.tekstUwagi</code>,
+    kartkówki i sprawdziany w <code>payload.tekstTerminarza</code>, wszystko razem w <code>payload.tekst</code> (puste,
+    gdy nic nowego). Checkboxy <i>nowa ocena</i>, <i>nowa uwaga</i> i <i>zapowiedziany sprawdzian</i> włączają każdy z tekstów. <code>msg.test = true</code> – test SMS.
     Pierwszy odczyt tylko zapamiętuje oceny. Opcjonalnie ostatni wynik trafia do zmiennej <b>global</b> lub
     <b>flow</b>.</p>
   <p><b>Sejf (jedyna droga)</b> – ustaw hasło strony WWW, wdróż, otwórz stronę i tam <b>utwórz sejf</b>: imię dziecka,
@@ -489,7 +541,8 @@
     z sejfu. Nie ma nic ważniejszego niż rodzina.</p>
   <p><b>Strona z ocenami</b> – węzeł zawsze pokazuje stronę pod podaną ścieżką (np. <code>/afya/jas</code>):
     klasa, przedmioty alfabetycznie, średnia ważona z Librusa zaraz po nazwie i oceny w kolumnach miesięcy jak w dzienniku (data po najechaniu).
-    Zakładka <i>Uwagi</i> – uwagi nauczycieli (gdy węzeł je czyta). Dostęp po haśle strony albo bez logowania z linku z tokenem (<code>?token=…</code>, np. na lustrze lub tablecie).
+    Zakładka <i>Uwagi</i> – uwagi nauczycieli (gdy węzeł je czyta), zakładka <i>Sprawdziany</i> – zapowiedziane kartkówki
+    i sprawdziany od dziś (gdy węzeł czyta terminarz). Dostęp po haśle strony albo bez logowania z linku z tokenem (<code>?token=…</code>, np. na lustrze lub tablecie).
     Własny tytuł strony w polu <i>Page title</i>. Każde dziecko – osobny węzeł, ścieżka i hasło/token.</p>
 
   <p><small>Marcin Chuć · MIT · unofficial, not affiliated with Librus</small></p>

@@ -6,7 +6,14 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { pobierzOceny, tekstSms, bezPolskichZnakow, DOMYSLNY_SZABLON, DOMYSLNY_SZABLON_UWAGI } = require('./lib/librus');
+const {
+  pobierzOceny,
+  tekstSms,
+  bezPolskichZnakow,
+  DOMYSLNY_SZABLON,
+  DOMYSLNY_SZABLON_UWAGI,
+  DOMYSLNY_SZABLON_TERMINARZA,
+} = require('./lib/librus');
 const { zarejestrujStrone, normalizujSciezke } = require('./lib/strona');
 const { utworzSejf } = require('./lib/sejf');
 
@@ -27,6 +34,9 @@ module.exports = function (RED) {
     // „dopisz oceny z przedmiotu” → do każdej linii SMS: „| oceny: 5(3), 3-(2), 4[1](2)”
     const szablon = (config.szablon || DOMYSLNY_SZABLON) + (config.zTablica ? ' | oceny: %tablica%' : '');
     const szablonUwagi = config.szablonUwagi || DOMYSLNY_SZABLON_UWAGI;
+    // „Send info about a new planned test” – terminarz (kartkówki, sprawdziany …) czytamy tylko wtedy
+    const czytajTerminarz = !!config.terminarz;
+    const szablonTerminarza = config.szablonTerminarza || DOMYSLNY_SZABLON_TERMINARZA;
     const zakres = config.scope === 'flow' ? 'flow' : 'global';
     const { key: zmienna, store: magazyn } = RED.util.parseContextStore(String(config.variableName || '').trim());
     let trwa = false;
@@ -194,6 +204,7 @@ module.exports = function (RED) {
         tekst: '',
         tekstOceny: '',
         tekstUwagi: '',
+        tekstTerminarza: '',
         tekstSejf: wyslijSms ? (bezPl ? bezPolskichZnakow(tekst) : tekst) : '',
       };
       statusSejfu();
@@ -218,7 +229,7 @@ module.exports = function (RED) {
         const { imie = '', login, haslo } = sejf.dane() || {};
         if (!login || !haslo) throw Object.assign(new Error('sejf zamknięty'), { kod: 'ZAMKNIETY' });
 
-        const dane = await pobierzOceny(login, haslo, { uwagi: czytajUwagi });
+        const dane = await pobierzOceny(login, haslo, { uwagi: czytajUwagi, terminarz: czytajTerminarz });
 
         const stan = wczytajStan() || {};
         const pierwszyOdczyt = !stan.widziane;
@@ -241,7 +252,21 @@ module.exports = function (RED) {
           widzianeUwagi = [...znane];
         }
 
+        // Terminarz – zapowiedziane kartkówki i sprawdziany; tak samo: osobna pamięć, pierwszy odczyt cicho.
+        // Pamiętamy tylko wpisy, które jeszcze są w terminarzu (minione wypadają same).
+        let noweTerminy = [];
+        let widzianeTerminy = stan.widzianeTerminy;
+        if (dane.terminarz) {
+          const znane = new Set(widzianeTerminy || dane.terminarz.map((w) => w.id));
+          noweTerminy = dane.terminarz.filter((w) => !znane.has(w.id));
+          if (msg.test && !noweTerminy.length && dane.terminarz.length) noweTerminy = [dane.terminarz[0]];
+          widzianeTerminy = dane.terminarz.map((w) => w.id);
+        }
+
+        if (dane.bladTerminarza) node.warn(`Librus calendar (terminarz): ${dane.bladTerminarza}`);
+
         // ostatni odczyt dla strony (oceny i uwagi) – razem z widzianymi ocenami, w jednym zaszyfrowanym pliku
+        const poprzedni = ostatni.dane;
         ostatni.dane = {
           uczen: dane.uczen,
           klasa: dane.klasa,
@@ -249,10 +274,18 @@ module.exports = function (RED) {
           srednie: dane.srednie,
           srednieLibrus: dane.srednieLibrus,
           uwagi: dane.uwagi || null, // uwagi nauczycieli – tylko gdy czytane (też zaszyfrowane)
+          // zapowiedziane sprawdziany – tylko gdy czytane; gdy terminarz chwilowo nie działa, zostaje poprzedni
+          terminarz: dane.terminarz || (dane.bladTerminarza && poprzedni ? poprzedni.terminarz || null : null),
         };
         ostatni.czas = czas;
         ostatni.imie = imie;
-        zapiszStan({ widziane: [...widziane], widzianeUwagi, aktualizacja: czas, ostatni: { dane: ostatni.dane, czas } });
+        zapiszStan({
+          widziane: [...widziane],
+          widzianeUwagi,
+          widzianeTerminy,
+          aktualizacja: czas,
+          ostatni: { dane: ostatni.dane, czas },
+        });
 
         nowe = nowe.map((o) => {
           const sr = dane.srednie[o.przedmiot] && dane.srednie[o.przedmiot][o.semestr];
@@ -260,9 +293,10 @@ module.exports = function (RED) {
           return { ...o, srednia: sr === undefined ? null : sr, tablica: tab || '' };
         });
 
-        // osobny tekst ocen i osobny tekst uwag (inny szablon) + oba razem w „tekst”
+        // osobne teksty ocen, uwag i terminarza (każdy z własnym szablonem) + wszystkie razem w „tekst”
         const tekstOceny = wysylajOceny ? nowe.map((o) => tekstSms(szablon, o, dane.uczen, bezPl, imie)).join('\n') : '';
         const tekstUwagi = noweUwagi.map((u) => tekstSms(szablonUwagi, u, dane.uczen, bezPl, imie)).join('\n');
+        const tekstTerminarza = noweTerminy.map((w) => tekstSms(szablonTerminarza, w, dane.uczen, bezPl, imie)).join('\n');
 
         msg.payload = {
           ok: true,
@@ -271,9 +305,10 @@ module.exports = function (RED) {
           uczen: dane.uczen,
           klasa: dane.klasa,
           nowe,
-          tekst: [tekstOceny, tekstUwagi].filter(Boolean).join('\n'),
+          tekst: [tekstOceny, tekstUwagi, tekstTerminarza].filter(Boolean).join('\n'),
           tekstOceny,
           tekstUwagi,
+          tekstTerminarza,
           pierwszyOdczyt,
           oceny: dane.oceny,
           srednie: dane.srednie,
@@ -285,15 +320,22 @@ module.exports = function (RED) {
           msg.payload.noweUwagi = noweUwagi;
           msg.payload.uwagi = dane.uwagi;
         }
+        if (dane.terminarz) {
+          msg.payload.noweTerminy = noweTerminy;
+          msg.payload.terminarz = dane.terminarz;
+        }
+        if (dane.bladTerminarza) msg.payload.bladTerminarza = dane.bladTerminarza;
 
         const godz = new Date().toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
-        const ile = nowe.length + noweUwagi.length;
+        const ile = nowe.length + noweUwagi.length + noweTerminy.length;
         node.status(
           ile
             ? {
                 fill: 'yellow',
                 shape: 'dot',
-                text: `new grades: ${nowe.length}${czytajUwagi ? `, notes: ${noweUwagi.length}` : ''} · ${godz}`,
+                text: `new grades: ${nowe.length}${czytajUwagi ? `, notes: ${noweUwagi.length}` : ''}${
+                  czytajTerminarz ? `, tests: ${noweTerminy.length}` : ''
+                } · ${godz}`,
               }
             : { fill: 'green', shape: 'dot', text: `ok, nothing new · ${godz}` },
         );

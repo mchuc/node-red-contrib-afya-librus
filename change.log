@@ -1,3 +1,19 @@
+1.6.0 (2026-12-02):
+- Planned tests and quizzes from the Librus calendar (Terminarz): new setting "Send info about a new planned test"
+  with its own SMS template (default "%uczen%: %rodzaj% z %przedmiot% – %kiedy% %opis%"); the node reads this and
+  next month and keeps every entry with a subject from today on – kartkówka, sprawdzian, praca klasowa, test …;
+  days off, teacher absences, substitutions, cancelled lessons and online meetings without a subject are left out
+- New SMS placeholders for planned tests: %rodzaj% %przedmiot% %kiedy% (e.g. "pt 5.12, lekcja 3") %data% %dzien%
+  %lekcja% %godzina% %opis% %nauczyciel%; output payload.tekstTerminarza (also in payload.tekst),
+  payload.terminarz (nearest first) and payload.noweTerminy; typ = kartkowka / sprawdzian / inne
+- A planned test is recognised by its Librus number and date – a test moved to another day is reported again; the
+  first read (also when the setting is switched on later) only remembers, like grades and notes; msg.test reports
+  the nearest planned test
+- When the calendar cannot be read, grades and notes still go on: payload.bladTerminarza says why and the page keeps
+  the last calendar
+- Grades page: new tab "Sprawdziany" – planned tests from today on (red sprawdzian, yellow kartkówka), with
+  "jutro / za 3 dni", lesson, teacher and description; stored encrypted with the grades
+
 1.5.0 (2026-12-01):
 Nothing is more important than family – nie ma nic ważniejszego niż rodzina. Learning new things (the vault from
 node-red-contrib-afya-ksef), we arm the system to the max – poznając nowe zagadnienia, uzbrajamy system na maxa.

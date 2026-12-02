@@ -4,8 +4,8 @@
 [![license: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 Node-RED node for the Polish school register **Librus Synergia**: it reads the grades (optionally also
-teacher notes) and tells you **what is new and what it is for** – category, teacher's comment, weight,
-average and all grades of the subject. The result is ready for an SMS gateway. No Home Assistant, no Python.
+teacher notes and **planned tests and quizzes** from the Librus calendar) and tells you **what is new and what it
+is for** – category, teacher's comment, weight, average and all grades of the subject. The result is ready for an SMS gateway. No Home Assistant, no Python.
 
 **[English](#english) · [Polski](#polski)** · Example flow / przykładowy flow: [Librus → MQTT / SMS](https://flows.nodered.org/flow/09832a281a27aff8fee4d1ec3690ebd8)
 
@@ -14,8 +14,9 @@ average and all grades of the subject. The result is ready for an SMS gateway. N
 ## English
 
 ```
-[inject] → [librus grades] ─┬─► [switch: payload.tekstOceny not empty] → [SMS: new grade]
-                            └─► [switch: payload.tekstUwagi not empty] → [SMS: new note]
+[inject] → [librus grades] ─┬─► [switch: payload.tekstOceny not empty]      → [SMS: new grade]
+                            ├─► [switch: payload.tekstUwagi not empty]      → [SMS: new note]
+                            └─► [switch: payload.tekstTerminarza not empty] → [SMS: new planned test]
 ```
 
 Example SMS (the text is Polish, as it goes to Polish parents):
@@ -23,6 +24,7 @@ Example SMS (the text is Polish, as it goes to Polish parents):
 ```
 Kowalski Jaś: 4[1](2) z Matematyka (Kartkówka) | oceny: 5(3), 3-(2), +, 4[1](2)
 Kowalski Jaś: uwaga negatywna – Brak zadania domowego (Testowa Anna)
+Kowalski Jaś: kartkówka z Matematyka – pt 5.12, lekcja 3 Ułamki zwykłe
 ```
 
 Grades are written as in the register: `grade(weight)`. An improved grade looks like `new[old]`,
@@ -78,7 +80,9 @@ Each child has its own node, page and vault.
 | Append all grades of the subject | Adds `\| oceny: 5(3), 3-(2), 4[1](2)` (current semester of the subject) to each grade line. |
 | Send info about a new note | Reads the “Uwagi” page; new notes get a text in `payload.tekstUwagi`. |
 | New note · Text | SMS line template for a new note. Default: `%uczen%: uwaga %rodzaj% – %tresc% (%nauczyciel%)` |
-| Without Polish letters | Replaces ą→a, ł→l … in both texts, so one SMS holds 160 instead of 70 characters. |
+| Send info about a new planned test | Reads the Librus calendar (*Terminarz*), this and next month; a new *kartkówka*, *sprawdzian*, *praca klasowa* … gets a text in `payload.tekstTerminarza` (see *Planned tests* below). |
+| Planned test · Text | SMS line template for a new planned test. Default: `%uczen%: %rodzaj% z %przedmiot% – %kiedy% %opis%` |
+| Without Polish letters | Replaces ą→a, ł→l … in all texts, so one SMS holds 160 instead of 70 characters. |
 | Variable | Optional: the last `msg.payload` is also stored in a **global** (readable from any flow) or **flow** context variable, e.g. `global.get("librus_john")`. |
 | Page path | Address of the page (and the vault), e.g. `afya/john` → `http://<node-red>:1880/afya/john`. One path per child. Default: `afya/oceny`. The page is always on. |
 | Page title | Shown in the page header and the browser tab, e.g. `John's grades`. Empty = the child's name from the vault. |
@@ -88,6 +92,8 @@ Each child has its own node, page and vault.
 Grade placeholders: `%zapis%` `%ocena%` `%przedmiot%` `%kategoria%` `%komentarz%` `%waga%` `%data%`
 `%nauczyciel%` `%srednia%` `%tablica%` `%semestr%` `%uczen%` `%imie%`.
 Note placeholders: `%tresc%` `%rodzaj%` `%kategoria%` `%nauczyciel%` `%data%` `%uczen%` `%imie%`.
+Planned-test placeholders: `%rodzaj%` `%przedmiot%` `%kiedy%` (e.g. `pt 5.12, lekcja 3`) `%data%` `%dzien%`
+`%lekcja%` `%godzina%` `%opis%` `%nauczyciel%` `%uczen%` `%imie%`.
 `%uczen%` is the student as Librus shows it, `%imie%` the child's name from the vault.
 
 ### Usage
@@ -121,9 +127,26 @@ each child only their own
 
 The **librus-mqtt** flow is also in the Node-RED library: [Librus Synergia: new school grades & notes → MQTT / SMS](https://flows.nodered.org/flow/09832a281a27aff8fee4d1ec3690ebd8).
 
-Pass only a non-empty text to the SMS gateway – `msg.payload.tekstOceny` for grades and `msg.payload.tekstUwagi`
-for notes (a *switch* node, rule “is not empty”, for each), otherwise an SMS would go out after every check.
-`msg.payload.tekst` holds both together, if one SMS is enough. Set `TZ=Europe/Warsaw` for the schedule.
+Pass only a non-empty text to the SMS gateway – `msg.payload.tekstOceny` for grades, `msg.payload.tekstUwagi`
+for notes and `msg.payload.tekstTerminarza` for planned tests (a *switch* node, rule “is not empty”, for each),
+otherwise an SMS would go out after every check. `msg.payload.tekst` holds all of them together, if one SMS is
+enough. Set `TZ=Europe/Warsaw` for the schedule.
+
+### Planned tests and quizzes
+
+With *Send info about a new planned test* the node also reads the Librus calendar (*Terminarz*) – this month and
+the next one – and keeps every entry **with a subject from today on**: *kartkówka*, *sprawdzian*, *praca klasowa*,
+test … (days off, teacher absences, substitutions and cancelled lessons are left out). A new entry – or one moved to
+another day – gets a line in `payload.tekstTerminarza`, e.g.
+
+```
+Kowalski Jaś: kartkówka z Matematyka – pt 5.12, lekcja 3 Ułamki zwykłe
+```
+
+All upcoming entries are in `payload.terminarz` (nearest first) and on the grades page in the tab **Sprawdziany**.
+Schools differ: some teachers announce quizzes in the calendar, some don't – the node can only tell what is there.
+When the calendar cannot be read (e.g. Librus changed the page), the grades and notes still go on and
+`payload.bladTerminarza` says why.
 
 ### Grades page
 
@@ -139,6 +162,8 @@ Each node serves its own web page with the grades (and the vault) – one node, 
 * dashed frame – the grade does not count to the average; solid frame – predicted / term / final grade,
 * tab **Uwagi** – the teacher notes, newest first (green positive, red negative), when *Send info about a new note*
   is on; they are stored encrypted together with the grades,
+* tab **Sprawdziany** – planned tests and quizzes from today on (red *sprawdzian*, yellow *kartkówka*), with
+  “jutro / za 3 dni”, lesson number, teacher and description, when *Send info about a new planned test* is on,
 * the child's name from the vault in the header (unless a page title is set), **🔓 Sejf** link to manage the vault,
 * works on a phone and in dark mode, refreshes itself every 15 minutes.
 
@@ -170,12 +195,15 @@ Field names are Polish (unchanged since 1.0):
 | `nowe` | grades that were not there at the previous check (with subject average `srednia` and `tablica`) |
 | `tekstOceny` | ready SMS text about new grades (template *New grade*), one line each; empty when nothing is new or *Send info about a new grade* is off |
 | `tekstUwagi` | ready SMS text about new notes (template *New note*), one line each; empty when nothing is new or *Send info about a new note* is off |
-| `tekst` | both texts together (grades, then notes); empty when nothing is new |
+| `tekstTerminarza` | ready SMS text about new planned tests (template *Planned test*), one line each; empty when nothing is new or *Send info about a new planned test* is off |
+| `tekst` | all texts together (grades, notes, planned tests); empty when nothing is new |
 | `oceny` | all grades: `przedmiot` (subject), `ocena` (grade), `zapis` (as in the register), `przed` (before improvement), `wartosc` (numeric value), `kategoria`, `komentarz`, `data`, `nauczyciel` (teacher), `waga` (weight), `liczy` (counts to average), `semestr`, `typ` (`biezaca` regular / `koncowa` predicted, semester or final), `zastapiona` (old, improved grade), `link`, `id` |
 | `srednie` | weighted averages per term and year: `{ "Matematyka": { "1": 4.07, "2": 4.5, "R": 4.13 } }` – from Librus (Śr.I / Śr.II / Śr.R) or calculated from the Librus weights where the school hides them |
 | `srednieLibrus` | only the averages Librus itself shows |
 | `tablica` | all regular grades of a subject in one string, per semester |
 | `uwagi`, `noweUwagi` | teacher notes (only with *Send info about a new note*): `tresc`, `data`, `nauczyciel`, `rodzaj`, `kategoria`, `id` |
+| `terminarz`, `noweTerminy` | planned tests from today to the end of next month, nearest first (only with *Send info about a new planned test*): `data`, `dzien` (weekday), `kiedy` (e.g. `pt 5.12, lekcja 3`), `przedmiot`, `rodzaj` (as written in Librus), `typ` (`kartkowka` / `sprawdzian` – also *praca klasowa*, test – / `inne`), `lekcja`, `godzina`, `opis`, `nauczyciel`, `dodano`, `link`, `id` |
+| `bladTerminarza` | only when the calendar could not be read – the grades and notes are still there |
 | `uczen`, `klasa` | student (as in Librus) and class |
 | `imie` | the child's name from the vault |
 | `sejf`, `tekstSejf` | `otwarty` / `zamkniety` / `brak`; while locked `ok: false`, no Librus query, `tekstSejf` = SMS text (once or at every check) |
@@ -184,15 +212,16 @@ Field names are Polish (unchanged since 1.0):
 
 ### SMS test
 
-Send `msg.test = true`. When nothing is new, the latest grade (and note) is reported as new – only the kinds
-that are switched on – so you can check the whole SMS path at once. The example flows have a separate *inject* for it.
+Send `msg.test = true`. When nothing is new, the latest grade (and note, and the nearest planned test) is reported
+as new – only the kinds that are switched on – so you can check the whole SMS path at once. The example flows have a separate *inject* for it.
 
 ### How new grades are detected
 
 Seen grades and notes are saved (encrypted with the vault key) in `~/.node-red/afya-librus/<node-id>-stan.enc`,
 so a restart does not cause duplicates. The first check only remembers the state (`pierwszyOdczyt: true`) – no SMS with the whole year of
-grades. Turning on notes later works the same way. A grade is recognised by its Librus number and value, so a
-changed value is reported too.
+grades. Turning on notes or planned tests later works the same way. A grade is recognised by its Librus number and
+value, so a changed value is reported too; a planned test by its Librus number and date, so a test moved to another
+day is reported again.
 
 ### Limitations
 
@@ -221,13 +250,14 @@ JavaScript. Unofficial project, not affiliated with Librus.
 ## Polski
 
 Węzeł Node-RED, który loguje się do dziennika **Librus Synergia**, czyta oceny
-(opcjonalnie też uwagi) i mówi, **co jest nowego i za co**: kategoria, komentarz
+(opcjonalnie też uwagi i **zapowiedziane kartkówki i sprawdziany** z terminarza) i mówi, **co jest nowego i za co**: kategoria, komentarz
 nauczyciela, waga, średnia i wszystkie oceny z przedmiotu. Wynik od razu nadaje się
 do bramki SMS. Nie potrzebuje Home Assistanta ani Pythona.
 
 ```
-[inject] → [librus grades] ─┬─► [switch: payload.tekstOceny niepusty] → [SMS: nowa ocena]
-                            └─► [switch: payload.tekstUwagi niepusty] → [SMS: nowa uwaga]
+[inject] → [librus grades] ─┬─► [switch: payload.tekstOceny niepusty]      → [SMS: nowa ocena]
+                            ├─► [switch: payload.tekstUwagi niepusty]      → [SMS: nowa uwaga]
+                            └─► [switch: payload.tekstTerminarza niepusty] → [SMS: nowy sprawdzian]
 ```
 
 Przykładowy SMS:
@@ -235,6 +265,7 @@ Przykładowy SMS:
 ```
 Kowalski Jaś: 4[1](2) z Matematyka (Kartkówka) | oceny: 5(3), 3-(2), +, 4[1](2)
 Kowalski Jaś: uwaga negatywna – Brak zadania domowego (Testowa Anna)
+Kowalski Jaś: kartkówka z Matematyka – pt 5.12, lekcja 3 Ułamki zwykłe
 ```
 
 Oceny są zapisane jak w dzienniku: `ocena(waga)`. Poprawiona ocena ma postać `po[przed]`,
@@ -290,7 +321,9 @@ węzeł, stronę i sejf.
 | Append all grades of the subject | Do każdej linii o ocenie dopisuje `\| oceny: 5(3), 3-(2), 4[1](2)` (bieżący semestr tego przedmiotu). |
 | Send info about a new note | Czyta stronę „Uwagi”; nowe uwagi dostają tekst w `payload.tekstUwagi`. |
 | New note · Text | Szablon linii SMS o nowej uwadze. Domyślnie: `%uczen%: uwaga %rodzaj% – %tresc% (%nauczyciel%)` |
-| Without Polish letters | Zamienia ą→a, ł→l itd. w obu tekstach, więc SMS mieści 160 znaków zamiast 70. |
+| Send info about a new planned test (Zapowiedziany sprawdzian) | Czyta terminarz Librusa – ten i następny miesiąc; nowa *kartkówka*, *sprawdzian*, *praca klasowa* … dostaje tekst w `payload.tekstTerminarza` (opis niżej). |
+| Planned test · Text | Szablon linii SMS o nowym wpisie z terminarza. Domyślnie: `%uczen%: %rodzaj% z %przedmiot% – %kiedy% %opis%` |
+| Without Polish letters | Zamienia ą→a, ł→l itd. we wszystkich tekstach, więc SMS mieści 160 znaków zamiast 70. |
 | Variable | Opcjonalnie: ostatni `msg.payload` trafia też do zmiennej **global** (dostępna z każdego flow) lub **flow**, np. `global.get("librus_jas")`. |
 | Page path | Adres strony (i sejfu), np. `afya/jas` → `http://<node-red>:1880/afya/jas`. Każde dziecko – osobna ścieżka. Domyślnie: `afya/oceny`. Strona jest zawsze włączona. |
 | Page title | Tytuł w nagłówku strony i na karcie przeglądarki, np. `Oceny Jasia`. Puste = imię dziecka z sejfu. |
@@ -301,6 +334,9 @@ Pola w szablonie oceny: `%zapis%` `%ocena%` `%przedmiot%` `%kategoria%` `%koment
 `%data%` `%nauczyciel%` `%srednia%` `%tablica%` `%semestr%` `%uczen%` `%imie%`.
 
 Pola w szablonie uwagi: `%tresc%` `%rodzaj%` `%kategoria%` `%nauczyciel%` `%data%` `%uczen%` `%imie%`.
+
+Pola w szablonie sprawdzianu: `%rodzaj%` `%przedmiot%` `%kiedy%` (np. `pt 5.12, lekcja 3`) `%data%` `%dzien%`
+`%lekcja%` `%godzina%` `%opis%` `%nauczyciel%` `%uczen%` `%imie%`.
 
 `%uczen%` to uczeń tak, jak pokazuje go Librus, `%imie%` – imię dziecka z sejfu.
 
@@ -317,9 +353,26 @@ Każda wiadomość na wejściu uruchamia jedno sprawdzenie. Gotowe flow znajdzie
 
 Flow **librus-mqtt** jest też w bibliotece Node-RED: [Librus Synergia: new school grades & notes → MQTT / SMS](https://flows.nodered.org/flow/09832a281a27aff8fee4d1ec3690ebd8).
 
-Do bramki SMS przepuszczaj tylko niepusty tekst – `msg.payload.tekstOceny` dla ocen i `msg.payload.tekstUwagi`
-dla uwag (dla każdego węzeł *switch* z regułą „is not empty”). Inaczej SMS wychodziłby przy każdym sprawdzeniu.
-`msg.payload.tekst` ma oba teksty razem, jeśli wystarczy jeden SMS.
+Do bramki SMS przepuszczaj tylko niepusty tekst – `msg.payload.tekstOceny` dla ocen, `msg.payload.tekstUwagi`
+dla uwag i `msg.payload.tekstTerminarza` dla zapowiedzianych sprawdzianów (dla każdego węzeł *switch* z regułą
+„is not empty”). Inaczej SMS wychodziłby przy każdym sprawdzeniu. `msg.payload.tekst` ma wszystkie teksty razem,
+jeśli wystarczy jeden SMS.
+
+#### Zapowiedziane kartkówki i sprawdziany
+
+Z opcją *Send info about a new planned test* węzeł czyta też **terminarz** Librusa – bieżący i następny miesiąc –
+i bierze każdy wpis **z przedmiotem od dziś**: *kartkówka*, *sprawdzian*, *praca klasowa*, test … (dni wolne,
+nieobecności nauczycieli, zastępstwa i odwołane lekcje pomija). Nowy wpis – albo przesunięty na inny dzień – dostaje
+linię w `payload.tekstTerminarza`, np.
+
+```
+Kowalski Jaś: kartkówka z Matematyka – pt 5.12, lekcja 3 Ułamki zwykłe
+```
+
+Wszystkie nadchodzące wpisy są w `payload.terminarz` (najbliższe na początku) i na stronie z ocenami w zakładce
+**Sprawdziany**. Szkoły się różnią: jedni nauczyciele wpisują kartkówki do terminarza, inni nie – węzeł widzi
+tylko to, co jest w Librusie. Gdy terminarza nie da się odczytać (np. Librus zmienił stronę), oceny i uwagi idą
+dalej, a `payload.bladTerminarza` mówi dlaczego.
 
 #### Przykład „librus-sms”: oceny i uwagi osobno
 
@@ -396,6 +449,8 @@ Każdy węzeł pokazuje własną stronę z ocenami (i sejfem) – osobny węzeł
 * ramka przerywana – ocena nie liczy się do średniej; pełna ramka – ocena przewidywana, śródroczna lub roczna,
 * zakładka **Uwagi** – uwagi nauczycieli, najnowsze na górze (pozytywne na zielono, negatywne na czerwono), gdy
   włączone jest *Send info about a new note*; zapisane zaszyfrowane razem z ocenami,
+* zakładka **Sprawdziany** – zapowiedziane kartkówki i sprawdziany od dziś (sprawdzian na czerwono, kartkówka na
+  żółto), z „jutro / za 3 dni”, numerem lekcji, nauczycielem i opisem, gdy włączone jest *Send info about a new planned test*,
 * w nagłówku imię dziecka z sejfu (chyba że ustawisz tytuł strony), link **🔓 Sejf** do zarządzania sejfem,
 * działa na telefonie i w trybie ciemnym, sama odświeża się co 15 minut.
 
@@ -451,6 +506,7 @@ gdy tylko sejf zostanie otwarty.
   "tekst": "Kowalski Jaś: 4[1](2) z Matematyka (Kartkówka) | oceny: 5(3), 3-(2), +, 4[1](2)",
   "tekstOceny": "Kowalski Jaś: 4[1](2) z Matematyka (Kartkówka) | oceny: 5(3), 3-(2), +, 4[1](2)",
   "tekstUwagi": "",
+  "tekstTerminarza": "",
   "sejf": "otwarty",
   "pierwszyOdczyt": false,
   "oceny": [ "… wszystkie oceny w tym samym formacie …" ],
@@ -466,6 +522,24 @@ gdy tylko sejf zostanie otwarty.
       "rodzaj": "pozytywna",
       "kategoria": "Aktywność"
     }
+  ],
+  "noweTerminy": [],
+  "terminarz": [
+    {
+      "id": "9001:2026-12-05",
+      "data": "2026-12-05",
+      "dzien": "pt",
+      "kiedy": "pt 5.12, lekcja 3",
+      "przedmiot": "Matematyka",
+      "rodzaj": "kartkówka",
+      "typ": "kartkowka",
+      "lekcja": 3,
+      "godzina": "",
+      "opis": "Ułamki zwykłe",
+      "nauczyciel": "Testowa Anna",
+      "dodano": "2026-11-25 14:02:11",
+      "link": "https://synergia.librus.pl/terminarz/szczegoly/9001"
+    }
   ]
 }
 ```
@@ -476,8 +550,10 @@ gdy tylko sejf zostanie otwarty.
   albo gdy *Send info about a new grade* jest wyłączone.
 * `tekstUwagi`: gotowy SMS o nowych uwagach (szablon *New note*), jedna linia na uwagę. Pusty, gdy nic nowego
   albo gdy *Send info about a new note* jest wyłączone.
-* `tekst`: oba teksty razem (najpierw oceny, potem uwagi). Pusty, gdy nic nowego. Oceny i uwagi możesz też
-  wysyłać osobno, np. do różnych osób – wtedy użyj `tekstOceny` i `tekstUwagi`.
+* `tekstTerminarza`: gotowy SMS o nowych zapowiedzianych kartkówkach i sprawdzianach (szablon *Planned test*), jedna
+  linia na wpis. Pusty, gdy nic nowego albo gdy *Send info about a new planned test* jest wyłączone.
+* `tekst`: wszystkie teksty razem (oceny, uwagi, sprawdziany). Pusty, gdy nic nowego. Każdy rodzaj możesz też
+  wysyłać osobno, np. do różnych osób – wtedy użyj `tekstOceny`, `tekstUwagi` i `tekstTerminarza`.
 * `zapis`: ocena jak w dzienniku, np. `5(3)`, `4[1](2)` albo `+`.
 * `przed`: ocena sprzed poprawy. `zastapiona: true` oznacza starą ocenę, którą uczeń poprawił.
   Taka ocena nie trafia do `nowe` ani do `tablica`, widać ją tylko w nawiasie.
@@ -486,14 +562,18 @@ gdy tylko sejf zostanie otwarty.
   je ukrywa, wyliczone z wag Librusa. `srednieLibrus` – tylko te, które pokazuje sam Librus.
 * `tablica`: wszystkie oceny bieżące przedmiotu w jednym napisie, osobno dla każdego semestru.
 * `uwagi`, `noweUwagi`: pojawiają się tylko wtedy, gdy włączona jest opcja „Send info about a new note”.
+* `terminarz`, `noweTerminy`: tylko z opcją „Send info about a new planned test” – wpisy z przedmiotem od dziś do końca
+  następnego miesiąca. `rodzaj` tak, jak wpisał nauczyciel; `typ`: `kartkowka`, `sprawdzian` (też praca klasowa,
+  test) albo `inne`; `kiedy` – gotowe „pt 5.12, lekcja 3”. `bladTerminarza` – tylko gdy terminarza nie dało się
+  odczytać.
 * `imie`: imię dziecka z sejfu (też `%imie%` w szablonach SMS).
 * `sejf`, `tekstSejf`: `otwarty` / `zamkniety` / `brak`. Przy zamkniętym sejfie `ok: false`, Librus nie jest pytany,
   a `tekstSejf` to tekst SMS („otwórz stronę … i podaj hasło do sejfu”) – raz albo przy każdym sprawdzeniu.
 
 #### Test SMS
 
-Wyślij do węzła `msg.test = true`. Jeśli nie ma nowości, najnowsza ocena (i uwaga, jeśli są
-włączone) zostanie podana jako nowa, więc od razu zobaczysz, czy SMS dochodzi. W przykładowym
+Wyślij do węzła `msg.test = true`. Jeśli nie ma nowości, najnowsza ocena (i uwaga oraz najbliższy
+sprawdzian, jeśli są włączone) zostanie podana jako nowa, więc od razu zobaczysz, czy SMS dochodzi. W przykładowym
 flow jest do tego osobny *inject*.
 
 #### Jak wykrywane są nowości
@@ -501,8 +581,9 @@ flow jest do tego osobny *inject*.
 Lista już widzianych ocen i uwag leży (zaszyfrowana kluczem z sejfu) w pliku
 `~/.node-red/afya-librus/<id-węzła>-stan.enc`, więc restart Node-RED nie powoduje duplikatów. Pierwsze uruchomienie tylko zapamiętuje stan
 (`pierwszyOdczyt: true`), żeby nie wysłać SMS-a z całym rokiem ocen. Tak samo działa pierwsze
-włączenie opcji uwag. Ocena jest rozpoznawana po numerze w Librusie i wartości, więc zmiana
-wartości przez nauczyciela też zostanie zgłoszona.
+włączenie opcji uwag i sprawdzianów. Ocena jest rozpoznawana po numerze w Librusie i wartości, więc zmiana
+wartości przez nauczyciela też zostanie zgłoszona; wpis z terminarza – po numerze i dacie, więc kartkówka
+przesunięta na inny dzień przyjdzie jeszcze raz.
 
 ### Ograniczenia
 
